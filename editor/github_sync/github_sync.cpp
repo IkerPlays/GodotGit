@@ -193,6 +193,53 @@ static String _pending_login_path() {
 	return EditorPaths::get_singleton()->get_config_dir().path_join("github_login_pending.json");
 }
 
+// ---- Per-project memory and git remote detection (automatic repository link)
+
+static String _project_memory_path() {
+	return EditorPaths::get_singleton()->get_config_dir().path_join("github_projects.cfg");
+}
+
+// Stable identifier of the open project: its absolute folder.
+static String _project_key() {
+	String key = ProjectSettings::get_singleton()->globalize_path("res://").simplify_path();
+	while (key.length() > 1 && key.ends_with("/")) {
+		key = key.trim_suffix("/");
+	}
+#ifdef WINDOWS_ENABLED
+	key = key.to_lower();
+#endif
+	return key;
+}
+
+// Finds a GitHub "origin" remote in res://.git/config (the project is a clone of a repository).
+static Vector<String> _git_origin_repo() {
+	Vector<String> none;
+	const String path = "res://.git/config";
+	if (!FileAccess::exists(path)) {
+		return none;
+	}
+	bool in_origin = false;
+	for (const String &raw : FileAccess::get_file_as_string(path).split("\n")) {
+		const String line = raw.strip_edges();
+		if (line.begins_with("[")) {
+			in_origin = line.replace(" ", "") == "[remote\"origin\"]";
+			continue;
+		}
+		if (!in_origin || !line.begins_with("url")) {
+			continue;
+		}
+		String url = line.get_slice("=", 1).strip_edges();
+		const int host = url.find("github.com");
+		if (host == -1) {
+			return none;
+		}
+		// Drop scheme, credentials and the separator after the host (":" for ssh, "/" for https).
+		url = url.substr(host + 10).trim_prefix(":").trim_prefix("/");
+		return GitHubSync::parse_repo(url);
+	}
+	return none;
+}
+
 // Last known account name: lets the UI show "signed in as ..." right away, even without network.
 static String _load_cached_login() {
 	return FileAccess::exists(_account_cache_path()) ? FileAccess::get_file_as_string(_account_cache_path()).strip_edges() : String();
@@ -299,6 +346,58 @@ static Error _write_config_file(const String &p_project_dir, const String &p_own
 
 Error GitHubSync::write_project_config(const String &p_project_dir, const String &p_owner, const String &p_repo, const String &p_branch, bool p_create_if_missing, bool p_create_private) {
 	return _write_config_file(p_project_dir, p_owner, p_repo, p_branch, p_create_if_missing, p_create_private, true, 4.0);
+}
+
+void GitHubSync::_remember_project() {
+	if (repo_owner.is_empty() || repo.is_empty()) {
+		return;
+	}
+	Ref<ConfigFile> memory;
+	memory.instantiate();
+	memory->load(_project_memory_path());
+	const String section = _project_key().md5_text();
+	memory->set_value(section, "path", _project_key());
+	memory->set_value(section, "owner", repo_owner);
+	memory->set_value(section, "repo", repo);
+	memory->set_value(section, "branch", branch);
+	memory->save(_project_memory_path());
+}
+
+// A project without a repository link gets one automatically when this computer already knows its repository
+// (it was connected before, even if the link file is gone) or when it is a git clone of a GitHub repository.
+bool GitHubSync::_auto_link_project() {
+	String found_owner;
+	String found_repo;
+	String found_branch;
+	String source;
+
+	Ref<ConfigFile> memory;
+	memory.instantiate();
+	if (memory->load(_project_memory_path()) == OK) {
+		const String section = _project_key().md5_text();
+		if (memory->has_section(section)) {
+			found_owner = memory->get_value(section, "owner", "");
+			found_repo = memory->get_value(section, "repo", "");
+			found_branch = memory->get_value(section, "branch", "");
+			source = TTR("remembered for this project");
+		}
+	}
+	if (found_owner.is_empty() || found_repo.is_empty()) {
+		const Vector<String> origin = _git_origin_repo();
+		if (origin.size() != 2) {
+			return false;
+		}
+		found_owner = origin[0];
+		found_repo = origin[1];
+		found_branch = String();
+		source = TTR("git remote \"origin\"");
+	}
+
+	if (_write_config_file("res://", found_owner, found_repo, found_branch, false, true, auto_sync, poll_seconds) != OK) {
+		return false;
+	}
+	_log(vformat(TTR("Linked this project to %s/%s automatically (%s)."), found_owner, found_repo, source), LOG_INFO);
+	return true;
 }
 
 bool GitHubSync::_load_config() {
@@ -480,7 +579,11 @@ void GitHubSync::start() {
 	if (efs && !efs->is_connected("filesystem_changed", callable_mp(this, &GitHubSync::notify_local_change))) {
 		efs->connect("filesystem_changed", callable_mp(this, &GitHubSync::notify_local_change));
 	}
-	if (_load_config()) {
+	bool linked = _load_config();
+	if (!linked && _auto_link_project()) {
+		linked = _load_config();
+	}
+	if (linked) {
 		_verify_and_resume(load_token());
 	} else {
 		_emit_status(TTR("Not connected"), STATUS_DISCONNECTED);
@@ -535,6 +638,7 @@ void GitHubSync::_verify_and_resume(const String &p_token) {
 		_load_state();
 		connected = true;
 		branch_ready = false;
+		_remember_project();
 		emit_signal("connection_changed", true);
 		poll_timer->start(poll_seconds);
 		if (!ok) {
@@ -605,6 +709,7 @@ void GitHubSync::connect_repo(const String &p_owner, const String &p_repo, const
 				_write_config_file("res://", repo_owner, repo, branch, false, create_private, auto_sync, poll_seconds);
 				connected = true;
 				_save_state();
+				_remember_project();
 				emit_signal("connection_changed", true);
 				_log(vformat(TTR("Connected to %s/%s (branch %s) as %s"), repo_owner, repo, branch, user_login), LOG_INFO);
 				poll_timer->start(poll_seconds);

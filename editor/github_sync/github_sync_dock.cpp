@@ -364,6 +364,18 @@ void GitHubSyncDock::_refresh_repos() {
 			repo_picker->add_item(name);
 		}
 		repo_picker->select(0);
+		// Not linked yet: if one of the user's repositories is named like this project, suggest it.
+		if (repo_edit->get_text().is_empty() && !sync->has_saved_config()) {
+			const String wanted = GitHubSync::sanitize_repo_name(GLOBAL_GET("application/config/name")).to_lower();
+			for (int i = 0; i < p_names.size(); i++) {
+				if (p_names[i].get_slice("/", 1).to_lower() == wanted) {
+					repo_picker->select(i + 1);
+					repo_edit->set_text(p_names[i]);
+					connect_message->set_text(vformat(TTR("Found your repository %s: press Connect to use it."), p_names[i]));
+					break;
+				}
+			}
+		}
 		if (!p_error.is_empty()) {
 			connect_message->set_text(p_error);
 		}

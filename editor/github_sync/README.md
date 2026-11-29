@@ -89,6 +89,12 @@ Every pass compares three states per file (git blob hash): **base** (last synchr
 - **Repository link**: saved in the project itself, in `.godot_github.cfg` (owner, repository, branch; no secrets).
   It is synchronized with the repository, so anyone who opens the project (another computer, a fresh checkout, a teammate)
   is linked automatically and only has to sign in. Projects linked by older versions are migrated on open.
+- **Automatic repository per project**: when you open a project without a link, the editor links it by itself if
+  this computer remembers it (it was connected before, even if the link file is gone) or if the project is a git clone
+  whose `origin` is on GitHub (HTTPS or SSH). If you are signed in and one of your repositories is named like the
+  project, it is suggested in the panel. Remote hosts other than GitHub are ignored.
+- **Persistent session**: the session lives in the editor's config folder, not in the project, so it survives closing
+  Godot completely and applies to every project you open.
 - **Local state**: `res://.godotgit/` (`config.cfg` with your sync preferences, `state.json`, `conflicts/`), with a
   `.gdignore` and added to `.gitignore`. Use **Disconnect** to stop syncing and remove the link.
 - **Flaky connections (phones)**: only an HTTP 401 from GitHub means the session is invalid. Outages, rate limits, captive

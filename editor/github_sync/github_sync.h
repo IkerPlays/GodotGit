@@ -221,6 +221,8 @@ private:
 	void _save_state();
 	void _load_state();
 	bool _load_config();
+	bool _auto_link_project();
+	void _remember_project();
 	void _clear_state();
 
 	void _emit_status(const String &p_text, Status p_status);
