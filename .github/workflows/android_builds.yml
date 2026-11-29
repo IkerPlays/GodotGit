@@ -160,7 +160,8 @@ jobs:
       - name: Show editor APK signing certificate
         if: matrix.target == 'editor'
         run: |
-          keytool -printcert -jarfile bin/android_editor_builds/android_editor-android-debug.apk | grep -E "Owner|SHA256"
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs bin/android_editor_builds/android_editor-android-debug.apk | grep -E "Signer #1 certificate (DN|SHA-256)" || true
 
       - name: Upload artifact
         uses: ./.github/actions/upload-artifact
