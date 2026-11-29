@@ -124,6 +124,20 @@ android {
             keyAlias getGodotKeyAlias()
             keyPassword getGodotSigningPassword()
         }
+
+        // Optional fixed key for debug builds. By default Android generates a new random debug key on every
+        // machine (so every CI run signs with a different key, and Android refuses to update an installed
+        // app signed with another key). When the CI provides these variables, every build uses the same key
+        // and new APKs install over the previous ones without losing the app data.
+        debug {
+            def fixedKeystore = System.getenv("GODOT_ANDROID_DEBUG_KEYSTORE")
+            if (fixedKeystore != null && !fixedKeystore.isEmpty() && file(fixedKeystore).isFile()) {
+                storeFile file(fixedKeystore)
+                storePassword System.getenv("GODOT_ANDROID_DEBUG_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("GODOT_ANDROID_DEBUG_KEY_ALIAS")
+                keyPassword System.getenv("GODOT_ANDROID_DEBUG_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildFeatures {

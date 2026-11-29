@@ -117,6 +117,30 @@ jobs:
           cd ../../..
           ls -l bin/
 
+      # Sign the editor APK with a fixed key so each new build installs over the previous one (a random debug
+      # key per CI run makes Android refuse updates, forcing an uninstall that also erases the app data).
+      # Add the repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS to
+      # use a private key; without them the public key in .github/android/ is used.
+      - name: Prepare fixed signing key
+        if: matrix.target == 'editor'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "Using the private signing key from the repository secrets."
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/godotgit.keystore"
+            echo "GODOT_ANDROID_DEBUG_KEYSTORE=$RUNNER_TEMP/godotgit.keystore" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_DEBUG_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_DEBUG_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          else
+            echo "Using the fixed public debug key from .github/android/."
+            echo "GODOT_ANDROID_DEBUG_KEYSTORE=$GITHUB_WORKSPACE/.github/android/godotgit-debug.keystore" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_DEBUG_KEYSTORE_PASSWORD=godotgit-debug" >> "$GITHUB_ENV"
+            echo "GODOT_ANDROID_DEBUG_KEY_ALIAS=godotgitdebug" >> "$GITHUB_ENV"
+          fi
+
       - name: Generate Godot editor
         if: matrix.target == 'editor'
         run: |
@@ -132,6 +156,11 @@ jobs:
           mv bin/android_editor_builds/*-horizonos-* horizonos
           mkdir picoos
           mv bin/android_editor_builds/*-picoos-* picoos
+
+      - name: Show editor APK signing certificate
+        if: matrix.target == 'editor'
+        run: |
+          keytool -printcert -jarfile bin/android_editor_builds/android_editor-android-debug.apk | grep -E "Owner|SHA256"
 
       - name: Upload artifact
         uses: ./.github/actions/upload-artifact
