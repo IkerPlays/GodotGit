@@ -4,6 +4,13 @@ on:
     secrets:
       SERVICE_ACCOUNT_KEY:
         required: true
+      # Optional private signing key for the editor APK (see "Prepare fixed signing key").
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
 
   workflow_dispatch:
 
