@@ -28,8 +28,6 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#pragma once
-
 // POSIX process functions that the shared unix driver references but the 3DS
 // has no equivalent for. They fail with ENOSYS; OS_3DS already reports
 // ERR_UNAVAILABLE for execute()/create_process() before reaching them.

@@ -28,8 +28,6 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#pragma once
-
 // Host-side check of platform/3ds/rendering/etc1_pica.h against etcpak's own
 // ETC1/EAC decoder: every converted block must decode to the same texels,
 // upside down. Run from the repository root:

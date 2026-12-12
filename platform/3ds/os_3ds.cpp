@@ -28,8 +28,6 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#pragma once
-
 #include "os_3ds.h"
 
 #include "ctru.h"
@@ -40,6 +38,7 @@
 #include "drivers/unix/ip_unix.h"
 #include "drivers/unix/net_socket_unix.h"
 #include "main/main.h"
+#include "servers/audio/audio_driver.h"
 
 #include <malloc.h>
 

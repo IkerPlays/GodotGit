@@ -395,6 +395,7 @@
 /platform/*.py                                @godotengine/buildsystem
 /platform/register_platform_apis.*            @godotengine/buildsystem
 /platform/SCsub                               @godotengine/buildsystem
+/platform/3ds/                                @IkerPlays
 /platform/android/                            @godotengine/android
 /platform/android/**/*.py                     @godotengine/android @godotengine/buildsystem
 /platform/android/**/SCsub                    @godotengine/android @godotengine/buildsystem
