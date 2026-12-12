@@ -32,6 +32,9 @@
 
 // libctru's <arpa/inet.h> uses socklen_t without declaring it, so every
 // source file that includes it before <sys/socket.h> fails to compile.
-#include_next <arpa/inet.h>
+// clang-format off
 #include <sys/socket.h>
 #include <sys/types.h>
+
+#include_next <arpa/inet.h>
+// clang-format on
