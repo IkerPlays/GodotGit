@@ -243,7 +243,7 @@ Error SelfUpdater::extract_zip(const String &p_zip, const String &p_dest, Vector
 
 // Replaces `p_dest` with `p_new`, keeping the old file as "<dest>.old". Works on a running executable: the
 // operating system keeps the old one alive until the process ends.
-static Error _swap_file(const String &p_new, const String &p_dest, bool p_executable, Vector<String> &r_old_files, String &r_error) {
+[[maybe_unused]] static Error _swap_file(const String &p_new, const String &p_dest, bool p_executable, Vector<String> &r_old_files, String &r_error) {
 	const String staged = p_dest + ".new";
 	const String old = p_dest + ".old";
 	DirAccess::make_dir_recursive_absolute(p_dest.get_base_dir());
