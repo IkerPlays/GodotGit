@@ -62,7 +62,7 @@ static const double DEBOUNCE_SECONDS = 1.5;
 static const char *DEFAULT_CLIENT_ID = "Ov23li6SzlWZociZ8Bvk";
 static const char *DEFAULT_GITIGNORE = "# Godot 4+\n.godot/\n/android/\n\n# Local GitHub sync state\n.godotgit/\n\n# Temporary files\n*.tmp\n";
 
-static const char *ALWAYS_IGNORED_DIRS[] = { ".godot", ".git", ".godotgit", ".import", ".mono", ".vs", ".idea", nullptr };
+static const char *ALWAYS_IGNORED_DIRS[] = { ".godot", ".git", ".godotgit", ".godot_ai", ".import", ".mono", ".vs", ".idea", nullptr };
 static const char *ALWAYS_IGNORED_FILES[] = { ".DS_Store", "Thumbs.db", "desktop.ini", nullptr };
 
 // ------------------------------------------------------------------ Helpers
