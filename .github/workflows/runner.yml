@@ -52,6 +52,12 @@ jobs:
     if: needs.static-checks.outputs.sources-changed == 'true' || github.event_name != 'pull_request'
     uses: ./.github/workflows/windows_builds.yml
 
+  3ds-build:
+    name: 🎮 Nintendo 3DS
+    needs: static-checks
+    if: needs.static-checks.outputs.sources-changed == 'true' || github.event_name != 'pull_request'
+    uses: ./.github/workflows/3ds_builds.yml
+
   web-build:
     name: 🌐 Web
     needs: static-checks
