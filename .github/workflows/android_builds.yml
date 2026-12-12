@@ -1,6 +1,11 @@
 name: 🤖 Android Builds
 on:
   workflow_call:
+    inputs:
+      release:
+        description: Build as a numbered GodotGit release (enables automatic updates in the produced editor).
+        type: boolean
+        default: false
     secrets:
       SERVICE_ACCOUNT_KEY:
         required: true
@@ -16,6 +21,8 @@ on:
 
 # Global Settings
 env:
+  # The release number compiled into the editor (see editor/self_update). 0 = development build.
+  GODOTGIT_BUILD_ID: ${{ inputs.release && github.run_number || '0' }}
   SCONS_FLAGS: >-
     dev_mode=yes
     module_text_server_fb_enabled=yes
