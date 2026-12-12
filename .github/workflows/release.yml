@@ -3,7 +3,7 @@ name: 🚀 Release
 # Editors built here update themselves from that release (see editor/self_update).
 on:
   push:
-    branches: [main]
+    branches: [main, ccr-77517e68-h2px89]
   workflow_dispatch:
     inputs:
       publish:
