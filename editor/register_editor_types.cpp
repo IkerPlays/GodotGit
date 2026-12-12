@@ -36,6 +36,10 @@
 #include "core/object/class_db.h"
 #include "core/object/script_language.h"
 #include "core/os/os.h"
+#include "editor/ai_assistant/ai_assistant.h"
+#include "editor/ai_assistant/ai_assistant_dock.h"
+#include "editor/ai_assistant/ai_assistant_plugin.h"
+#include "editor/ai_assistant/ai_http.h"
 #include "editor/animation/animation_tree_editor_plugin.h"
 #include "editor/audio/audio_stream_randomizer_editor_plugin.h"
 #include "editor/debugger/debug_adapter/debug_adapter_server.h"
@@ -178,6 +182,13 @@ void register_editor_types() {
 	GDREGISTER_INTERNAL_CLASS(GitHubSync);
 	GDREGISTER_INTERNAL_CLASS(GitHubSyncDock);
 	GDREGISTER_INTERNAL_CLASS(GitHubSyncEditorPlugin);
+
+	// Built-in AI assistant (not exposed to scripting).
+	GDREGISTER_INTERNAL_CLASS(AIHttp);
+	GDREGISTER_INTERNAL_CLASS(AIAssistant);
+	GDREGISTER_INTERNAL_CLASS(AIProvidersDialog);
+	GDREGISTER_INTERNAL_CLASS(AIAssistantDock);
+	GDREGISTER_INTERNAL_CLASS(AIAssistantEditorPlugin);
 	GDREGISTER_ABSTRACT_CLASS(ScriptEditor);
 	GDREGISTER_ABSTRACT_CLASS(ScriptEditorBase);
 	GDREGISTER_CLASS(EditorSyntaxHighlighter);
