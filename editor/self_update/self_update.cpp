@@ -81,7 +81,9 @@ String SelfUpdater::get_api_url() {
 }
 
 String SelfUpdater::get_platform_asset_name() {
+#if defined(WINDOWS_ENABLED) || (defined(LINUXBSD_ENABLED) && !defined(ANDROID_ENABLED) && !defined(MACOS_ENABLED))
 	const String arch = Engine::get_singleton()->get_architecture_name();
+#endif
 #if defined(WINDOWS_ENABLED)
 	return "GodotGit-windows-" + arch + ".zip";
 #elif defined(MACOS_ENABLED)
