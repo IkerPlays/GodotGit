@@ -137,6 +137,8 @@
 #include "editor/script/editor_script_plugin.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/script/syntax_highlighters.h"
+#include "editor/self_update/self_update.h"
+#include "editor/self_update/self_update_plugin.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_feature_profile.h"
 #include "editor/settings/editor_settings.h"
@@ -189,6 +191,10 @@ void register_editor_types() {
 	GDREGISTER_INTERNAL_CLASS(AIProvidersDialog);
 	GDREGISTER_INTERNAL_CLASS(AIAssistantDock);
 	GDREGISTER_INTERNAL_CLASS(AIAssistantEditorPlugin);
+
+	// Self-updater from the GodotGit GitHub releases.
+	GDREGISTER_INTERNAL_CLASS(SelfUpdater);
+	GDREGISTER_INTERNAL_CLASS(SelfUpdateEditorPlugin);
 	GDREGISTER_ABSTRACT_CLASS(ScriptEditor);
 	GDREGISTER_ABSTRACT_CLASS(ScriptEditorBase);
 	GDREGISTER_CLASS(EditorSyntaxHighlighter);

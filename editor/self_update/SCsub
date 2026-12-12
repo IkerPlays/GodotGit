@@ -1,0 +1,16 @@
+#!/usr/bin/env python
+from misc.utility.scons_hints import *
+
+import os
+
+Import("env")
+
+# The number of the GodotGit release this binary was built as (set by the release workflow).
+# 0 means a development build, which never updates itself.
+build_id = os.environ.get("GODOTGIT_BUILD_ID", "0").strip()
+if not build_id.isdigit():
+    build_id = "0"
+
+env_self_update = env.Clone()
+env_self_update.Append(CPPDEFINES=[("GODOTGIT_BUILD_ID", build_id)])
+env_self_update.add_source_files(env.editor_sources, "*.cpp")

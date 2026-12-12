@@ -141,6 +141,7 @@
 #include "editor/script/find_in_files.h"
 #include "editor/script/script_text_editor.h"
 #include "editor/script/text_editor.h"
+#include "editor/self_update/self_update_plugin.h"
 #include "editor/settings/editor_build_profile.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_feature_profile.h"
@@ -9638,6 +9639,7 @@ EditorNode::EditorNode() {
 	add_editor_plugin(VersionControlEditorPlugin::get_singleton());
 	add_editor_plugin(memnew(GitHubSyncEditorPlugin));
 	add_editor_plugin(memnew(AIAssistantEditorPlugin));
+	add_editor_plugin(memnew(SelfUpdateEditorPlugin));
 
 	add_editor_plugin(memnew(AudioBusesEditorPlugin(audio_bus_editor)));
 

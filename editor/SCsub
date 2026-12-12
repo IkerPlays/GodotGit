@@ -94,6 +94,7 @@ if env.editor_build:
     SConscript("run/SCsub")
     SConscript("settings/SCsub")
     SConscript("scene/SCsub")
+    SConscript("self_update/SCsub")
     SConscript("script/SCsub")
     SConscript("shader/SCsub")
     SConscript("themes/SCsub")
