@@ -94,6 +94,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Download Windows editor
         uses: ./.github/actions/download-artifact
         with:
