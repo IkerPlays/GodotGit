@@ -60,7 +60,8 @@ runs:
         TOOLCHAIN
         cmake -S "$RUNNER_TEMP/bannertool" -B "$RUNNER_TEMP/bannertool/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/mingw.cmake"
         cmake --build "$RUNNER_TEMP/bannertool/build" -j"$(nproc)"
-        cp "$RUNNER_TEMP/ctr/makerom/bin/makerom" "${{ inputs.out }}/makerom.exe"
+        ls "$RUNNER_TEMP/ctr/makerom/bin"
+        cp "$RUNNER_TEMP"/ctr/makerom/bin/makerom* "${{ inputs.out }}/makerom.exe"
         cp "$RUNNER_TEMP/bannertool/build/bannertool.exe" "${{ inputs.out }}/bannertool.exe"
 
     - name: Build for Android (arm64)
@@ -71,7 +72,9 @@ runs:
         BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
         # The dependency makefiles call plain `ar`.
         mkdir -p "$RUNNER_TEMP/shim"
-        ln -sf "$BIN/llvm-ar" "$RUNNER_TEMP/shim/ar"
+        # (llvm-ar rejects the stray `-o` that their makefiles pass.)
+        printf '#!/bin/sh\nargs=""\nfor a in "$@"; do [ "$a" = "-o" ] || args="$args $a"; done\nexec "%s/llvm-ar" $args\n' "$BIN" > "$RUNNER_TEMP/shim/ar"
+        chmod +x "$RUNNER_TEMP/shim/ar"
         export PATH="$RUNNER_TEMP/shim:$PATH"
         make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=GNU PROJECT_PLATFORM_ARCH=aarch64 CC="$BIN/aarch64-linux-android24-clang" CXX="$BIN/aarch64-linux-android24-clang++" deps -j"$(nproc)"
         make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=GNU PROJECT_PLATFORM_ARCH=aarch64 CC="$BIN/aarch64-linux-android24-clang" CXX="$BIN/aarch64-linux-android24-clang++" -j"$(nproc)"
