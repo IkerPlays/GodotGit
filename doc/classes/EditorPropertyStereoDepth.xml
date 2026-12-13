@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="EditorPropertyStereoDepth" inherits="EditorProperty" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="label" type="String" setter="set_label" getter="get_label" overrides="EditorProperty" default="&quot;Stereo Depth&quot;" />
+		<member name="tooltip_text" type="String" setter="set_tooltip_text" getter="get_tooltip_text" overrides="Control" default="&quot;How far the item sits in front of (+) or behind (-) the screen, in pixels of disparity at full 3D slider. Applies on the 3DS only.&quot;" />
+	</members>
+</class>
