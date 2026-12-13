@@ -503,7 +503,10 @@ Project > Export > Add > **Nintendo 3DS**, then export to a file ending in
 
 - **`.3dsx`** is written directly: the template, a title and icon (an SMDH
   block), and a RomFS holding the project's `.pck`. No other tools are needed.
-- **`.cia`** also needs **makerom** and **bannertool**. Set their paths in
+- **`.cia`** also needs **makerom** and **bannertool**. The GodotGit export
+  templates (`.tpz`) already contain them (`tools/windows-x86_64`,
+  `tools/linux-x86_64`), and the Android editor carries them inside the app,
+  so nothing needs to be set up. To use your own copies, set their paths in
   Editor Settings > Export > 3DS. The CIA preset also takes a banner image and
   sound, a unique id and a product code (the defaults are the icon on a dark
   plate, silence, and an id derived from the title).

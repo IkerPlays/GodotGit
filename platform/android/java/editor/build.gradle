@@ -176,6 +176,12 @@ android {
     }
 
     packagingOptions {
+        // Install the native libraries as files: the 3DS export runs makerom and bannertool
+        // (shipped as libmakerom.so and libbannertool.so) from the native library folder.
+        jniLibs {
+            useLegacyPackaging = true
+        }
+
         // Debug symbols are kept for development within Android Studio.
         if (shouldNotStrip()) {
             jniLibs {

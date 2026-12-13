@@ -155,6 +155,23 @@ jobs:
             echo "GODOT_ANDROID_DEBUG_KEY_ALIAS=godotgitdebug" >> "$GITHUB_ENV"
           fi
 
+      # makerom and bannertool make the .cia files of the Nintendo 3DS export. Android only lets an app run
+      # programs that are packaged as native libraries, so they are named lib*.so and go into the editor APK.
+      - name: Build the 3DS CIA tools for the editor
+        if: matrix.target == 'editor'
+        uses: ./.github/actions/build-3ds-tools
+        with:
+          target: android
+          out: ${{ runner.temp }}/3ds-tools-android
+
+      - name: Add the 3DS CIA tools to the editor
+        if: matrix.target == 'editor'
+        run: |
+          for variant in debug release; do
+            mkdir -p "platform/android/java/lib/libs/tools/$variant/arm64-v8a"
+            cp "${{ runner.temp }}/3ds-tools-android"/lib*.so "platform/android/java/lib/libs/tools/$variant/arm64-v8a/"
+          done
+
       - name: Generate Godot editor
         if: matrix.target == 'editor'
         run: |

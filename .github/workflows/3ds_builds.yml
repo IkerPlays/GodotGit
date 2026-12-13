@@ -12,6 +12,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tools:
+    runs-on: ubuntu-24.04
+    name: CIA tools (${{ matrix.target }})
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux, windows]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build makerom and bannertool
+        uses: ./.github/actions/build-3ds-tools
+        with:
+          target: ${{ matrix.target }}
+          out: ${{ github.workspace }}/tools-out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: 3ds-tools-${{ matrix.target }}
+          path: tools-out/*
+          retention-days: 60
+
   templates:
     runs-on: ubuntu-24.04
     name: Templates (release + debug)
@@ -37,11 +62,47 @@ jobs:
           for f in 3ds_release.3dsx 3ds_release.elf 3ds_debug.3dsx 3ds_debug.elf; do
             test -f "$dir/$f" || { echo "Missing $f"; exit 1; }
           done
-          mkdir -p tpz/templates dist
+          mkdir -p tpz/templates
           cp "$dir"/* tpz/templates/
           basename "$dir" > tpz/templates/version.txt
           cat tpz/templates/version.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: 3ds-templates-raw
+          path: tpz/templates
+          retention-days: 7
+
+  package:
+    runs-on: ubuntu-24.04
+    name: Package the .tpz
+    needs: [tools, templates]
+    steps:
+      - name: Download templates
+        uses: actions/download-artifact@v8
+        with:
+          name: 3ds-templates-raw
+          path: tpz/templates
+
+      - name: Download Linux tools
+        uses: actions/download-artifact@v8
+        with:
+          name: 3ds-tools-linux
+          path: tpz/templates/tools/linux-x86_64
+
+      - name: Download Windows tools
+        uses: actions/download-artifact@v8
+        with:
+          name: 3ds-tools-windows
+          path: tpz/templates/tools/windows-x86_64
+
+      - name: Create the .tpz
+        run: |
+          chmod +x tpz/templates/tools/linux-x86_64/*
+          mkdir dist
           (cd tpz && zip -q -r "../dist/godot-3ds-templates.tpz" templates)
+          unzip -l dist/godot-3ds-templates.tpz
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
