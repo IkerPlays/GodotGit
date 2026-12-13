@@ -1,0 +1,102 @@
+name: Build the Nintendo 3DS CIA tools
+description: Builds makerom and bannertool (used by the 3DS export to make .cia files) for one platform.
+
+inputs:
+  target:
+    description: One of linux, windows or android (arm64).
+    required: true
+  out:
+    description: Folder that receives the binaries.
+    required: true
+  makerom-ref:
+    description: Commit of 3DSGuy/Project_CTR to build.
+    default: d52c2b0e788c2d085763d7c5dcc4b2edd9ffb7d8
+  bannertool-ref:
+    description: Commit of carstene1ns/3ds-bannertool to build.
+    default: 734d33be79fd3f8c29c6296158f06ac7c5ca9dcb
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch the tool sources
+      shell: bash
+      run: |
+        rm -rf "$RUNNER_TEMP/ctr" "$RUNNER_TEMP/bannertool"
+        git clone -q https://github.com/3DSGuy/Project_CTR "$RUNNER_TEMP/ctr"
+        git -C "$RUNNER_TEMP/ctr" checkout -q ${{ inputs.makerom-ref }}
+        git clone -q https://github.com/carstene1ns/3ds-bannertool "$RUNNER_TEMP/bannertool"
+        git -C "$RUNNER_TEMP/bannertool" checkout -q ${{ inputs.bannertool-ref }}
+        # Clang rejects a variable-length array with an initializer; the padding is at most 3 bytes.
+        sed -i 's/u8 pad\[padLength\] = {0};/u8 pad[4] = {0};/' "$RUNNER_TEMP/bannertool/source/3ds/lz11.cpp"
+        grep -n "u8 pad" "$RUNNER_TEMP/bannertool/source/3ds/lz11.cpp"
+        mkdir -p "${{ inputs.out }}"
+
+    - name: Build for Linux
+      if: inputs.target == 'linux'
+      shell: bash
+      run: |
+        make -C "$RUNNER_TEMP/ctr/makerom" deps -j"$(nproc)"
+        make -C "$RUNNER_TEMP/ctr/makerom" -j"$(nproc)"
+        cmake -S "$RUNNER_TEMP/bannertool" -B "$RUNNER_TEMP/bannertool/build" -DCMAKE_BUILD_TYPE=Release
+        cmake --build "$RUNNER_TEMP/bannertool/build" -j"$(nproc)"
+        cp "$RUNNER_TEMP/ctr/makerom/bin/makerom" "${{ inputs.out }}/makerom"
+        cp "$RUNNER_TEMP/bannertool/build/bannertool" "${{ inputs.out }}/bannertool"
+
+    - name: Build for Windows (MinGW)
+      if: inputs.target == 'windows'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y mingw-w64 cmake
+        sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+        sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+        # The dependency makefiles call plain `ar`.
+        mkdir -p "$RUNNER_TEMP/shim"
+        ln -sf "$(command -v x86_64-w64-mingw32-ar)" "$RUNNER_TEMP/shim/ar"
+        export PATH="$RUNNER_TEMP/shim:$PATH"
+        make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=WIN32 deps -j"$(nproc)"
+        make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=WIN32 -j"$(nproc)"
+        cat > "$RUNNER_TEMP/mingw.cmake" <<'TOOLCHAIN'
+        set(CMAKE_SYSTEM_NAME Windows)
+        set(CMAKE_C_COMPILER x86_64-w64-mingw32-gcc)
+        set(CMAKE_CXX_COMPILER x86_64-w64-mingw32-g++)
+        TOOLCHAIN
+        cmake -S "$RUNNER_TEMP/bannertool" -B "$RUNNER_TEMP/bannertool/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/mingw.cmake"
+        cmake --build "$RUNNER_TEMP/bannertool/build" -j"$(nproc)"
+        ls "$RUNNER_TEMP/ctr/makerom/bin"
+        cp "$RUNNER_TEMP"/ctr/makerom/bin/makerom* "${{ inputs.out }}/makerom.exe"
+        cp "$RUNNER_TEMP/bannertool/build/bannertool.exe" "${{ inputs.out }}/bannertool.exe"
+
+    - name: Build for Android (arm64)
+      if: inputs.target == 'android'
+      shell: bash
+      run: |
+        NDK="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | tail -1)}}"
+        BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+        # The dependency makefiles call plain `ar`.
+        mkdir -p "$RUNNER_TEMP/shim"
+        # (llvm-ar rejects the stray `-o` that their makefiles pass.)
+        printf '#!/bin/sh\nargs=""\nfor a in "$@"; do [ "$a" = "-o" ] || args="$args $a"; done\nexec "%s/llvm-ar" $args\n' "$BIN" > "$RUNNER_TEMP/shim/ar"
+        chmod +x "$RUNNER_TEMP/shim/ar"
+        export PATH="$RUNNER_TEMP/shim:$PATH"
+        make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=GNU PROJECT_PLATFORM_ARCH=aarch64 CC="$BIN/aarch64-linux-android28-clang" CXX="$BIN/aarch64-linux-android28-clang++ -static-libstdc++" deps -j"$(nproc)"
+        make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=GNU PROJECT_PLATFORM_ARCH=aarch64 CC="$BIN/aarch64-linux-android28-clang" CXX="$BIN/aarch64-linux-android28-clang++ -static-libstdc++" -j"$(nproc)"
+        cmake -S "$RUNNER_TEMP/bannertool" -B "$RUNNER_TEMP/bannertool/build" -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24
+        cmake --build "$RUNNER_TEMP/bannertool/build" -j"$(nproc)"
+        # (makerom needs iconv, so these programs need Android 9 or newer.)
+        # Named lib*.so so that Android packages them as native libraries, the only place apps may run programs from.
+        cp "$RUNNER_TEMP/ctr/makerom/bin/makerom" "${{ inputs.out }}/libmakerom.so"
+        cp "$RUNNER_TEMP/bannertool/build/bannertool" "${{ inputs.out }}/libbannertool.so"
+        "$BIN/llvm-strip" "${{ inputs.out }}"/lib*.so
+        # Android has no libc++_shared.so for programs started from the app, so nothing but system libraries may be needed.
+        for f in "${{ inputs.out }}"/lib*.so; do
+          echo "== $f"; "$BIN/llvm-readelf" -d "$f" | grep NEEDED
+          if "$BIN/llvm-readelf" -d "$f" | grep -q "libc++_shared"; then echo "::error::$f needs libc++_shared.so"; exit 1; fi
+        done
+
+    - name: Show the result
+      shell: bash
+      run: |
+        ls -l "${{ inputs.out }}"
+        file "${{ inputs.out }}"/* || true

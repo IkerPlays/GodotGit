@@ -33,6 +33,7 @@
 #include "logo_svg.gen.h"
 #include "run_icon_svg.gen.h"
 
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -48,6 +49,10 @@
 
 #ifdef MODULE_SVG_ENABLED
 #include "modules/svg/image_loader_svg.h"
+#endif
+
+#ifdef ANDROID_ENABLED
+#include <dlfcn.h>
 #endif
 
 static const uint32_t ROMFS_EMPTY = 0xFFFFFFFF;
@@ -520,11 +525,54 @@ SystemControlInfo:
   StackSize: 0x100000
 )";
 
+// Finds makerom or bannertool. An explicit path in the Editor Settings wins.
+// Otherwise the programs that come with the export templates are used:
+// <templates>/tools/<os>-x86_64/ on Windows and Linux, and on Android the
+// libraries next to the engine (the only place an app may run programs from).
+static String _find_cia_tool(const String &p_setting, const String &p_name, const String &p_template) {
+	String configured = EDITOR_GET(p_setting);
+	if (!configured.is_empty()) {
+		return FileAccess::exists(configured) ? configured : String();
+	}
+	String bundled;
+#ifdef ANDROID_ENABLED
+	Dl_info info;
+	if (dladdr((void *)&_find_cia_tool, &info) && info.dli_fname) {
+		bundled = String::utf8(info.dli_fname).get_base_dir().path_join("lib" + p_name + ".so");
+	}
+#else
+	String os_dir;
+	if (Engine::get_singleton()->get_architecture_name() == "x86_64") {
+		if (OS::get_singleton()->get_name() == "Windows") {
+			os_dir = "windows-x86_64";
+		} else if (OS::get_singleton()->get_name() == "Linux") {
+			os_dir = "linux-x86_64";
+		}
+	}
+	if (!os_dir.is_empty()) {
+		bundled = p_template.get_base_dir().path_join("tools").path_join(os_dir).path_join(p_name);
+		if (OS::get_singleton()->get_name() == "Windows") {
+			bundled += ".exe";
+		}
+	}
+#endif
+	if (bundled.is_empty() || !FileAccess::exists(bundled)) {
+		return String();
+	}
+#ifndef WINDOWS_ENABLED
+#ifndef ANDROID_ENABLED
+	// Extracting the templates doesn't keep the executable bit.
+	FileAccess::set_unix_permissions(bundled, FileAccess::UNIX_READ_OWNER | FileAccess::UNIX_WRITE_OWNER | FileAccess::UNIX_EXECUTE_OWNER | FileAccess::UNIX_READ_GROUP | FileAccess::UNIX_EXECUTE_GROUP | FileAccess::UNIX_READ_OTHER | FileAccess::UNIX_EXECUTE_OTHER);
+#endif
+#endif
+	return bundled;
+}
+
 Error EditorExportPlatform3DS::_export_cia(const Ref<EditorExportPreset> &p_preset, const String &p_template, const String &p_pck, const String &p_path) {
-	String makerom = EDITOR_GET("export/3ds/makerom");
-	String bannertool = EDITOR_GET("export/3ds/bannertool");
-	if (makerom.is_empty() || !FileAccess::exists(makerom) || bannertool.is_empty() || !FileAccess::exists(bannertool)) {
-		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), TTR("CIA export needs makerom and bannertool: set Editor Settings > Export > 3DS > Makerom / Bannertool."));
+	String makerom = _find_cia_tool("export/3ds/makerom", "makerom", p_template);
+	String bannertool = _find_cia_tool("export/3ds/bannertool", "bannertool", p_template);
+	if (makerom.is_empty() || bannertool.is_empty()) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), TTR("CIA export needs makerom and bannertool. They come with the 3DS export templates; otherwise set Editor Settings > Export > 3DS > Makerom / Bannertool."));
 		return ERR_UNCONFIGURED;
 	}
 	// makerom builds from the ELF that sits next to the .3dsx template.
