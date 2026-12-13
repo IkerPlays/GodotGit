@@ -79,8 +79,8 @@ runs:
         printf '#!/bin/sh\nargs=""\nfor a in "$@"; do [ "$a" = "-o" ] || args="$args $a"; done\nexec "%s/llvm-ar" $args\n' "$BIN" > "$RUNNER_TEMP/shim/ar"
         chmod +x "$RUNNER_TEMP/shim/ar"
         export PATH="$RUNNER_TEMP/shim:$PATH"
-        make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=GNU PROJECT_PLATFORM_ARCH=aarch64 CC="$BIN/aarch64-linux-android28-clang" CXX="$BIN/aarch64-linux-android28-clang++" deps -j"$(nproc)"
-        make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=GNU PROJECT_PLATFORM_ARCH=aarch64 CC="$BIN/aarch64-linux-android28-clang" CXX="$BIN/aarch64-linux-android28-clang++" -j"$(nproc)"
+        make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=GNU PROJECT_PLATFORM_ARCH=aarch64 CC="$BIN/aarch64-linux-android28-clang" CXX="$BIN/aarch64-linux-android28-clang++ -static-libstdc++" deps -j"$(nproc)"
+        make -C "$RUNNER_TEMP/ctr/makerom" PROJECT_PLATFORM=GNU PROJECT_PLATFORM_ARCH=aarch64 CC="$BIN/aarch64-linux-android28-clang" CXX="$BIN/aarch64-linux-android28-clang++ -static-libstdc++" -j"$(nproc)"
         cmake -S "$RUNNER_TEMP/bannertool" -B "$RUNNER_TEMP/bannertool/build" -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24
         cmake --build "$RUNNER_TEMP/bannertool/build" -j"$(nproc)"
@@ -89,6 +89,11 @@ runs:
         cp "$RUNNER_TEMP/ctr/makerom/bin/makerom" "${{ inputs.out }}/libmakerom.so"
         cp "$RUNNER_TEMP/bannertool/build/bannertool" "${{ inputs.out }}/libbannertool.so"
         "$BIN/llvm-strip" "${{ inputs.out }}"/lib*.so
+        # Android has no libc++_shared.so for programs started from the app, so nothing but system libraries may be needed.
+        for f in "${{ inputs.out }}"/lib*.so; do
+          echo "== $f"; "$BIN/llvm-readelf" -d "$f" | grep NEEDED
+          if "$BIN/llvm-readelf" -d "$f" | grep -q "libc++_shared"; then echo "::error::$f needs libc++_shared.so"; exit 1; fi
+        done
 
     - name: Show the result
       shell: bash
