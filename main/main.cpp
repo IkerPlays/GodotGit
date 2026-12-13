@@ -2512,11 +2512,15 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 		default_renderer_mobile = "gl_compatibility";
 	}
 	// Default to Compatibility when using the project manager.
+	// GodotGit: not on Windows. There the Project Manager starts on Vulkan (it falls back to OpenGL by itself
+	// if that fails), so the "Create New Project" dialog doesn't have to start a second process to test support.
+#ifndef WINDOWS_ENABLED
 	if (rendering_driver.is_empty() && rendering_method.is_empty() && project_manager) {
 		rendering_driver = "opengl3";
 		rendering_method = "gl_compatibility";
 		default_renderer_mobile = "gl_compatibility";
 	}
+#endif // !WINDOWS_ENABLED
 #endif
 
 	if (!rendering_method.is_empty()) {
