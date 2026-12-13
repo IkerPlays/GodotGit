@@ -26,6 +26,9 @@ runs:
         git -C "$RUNNER_TEMP/ctr" checkout -q ${{ inputs.makerom-ref }}
         git clone -q https://github.com/carstene1ns/3ds-bannertool "$RUNNER_TEMP/bannertool"
         git -C "$RUNNER_TEMP/bannertool" checkout -q ${{ inputs.bannertool-ref }}
+        # Clang rejects a variable-length array with an initializer; the padding is at most 3 bytes.
+        sed -i 's/u8 pad\[padLength\] = {0};/u8 pad[4] = {0};/' "$RUNNER_TEMP/bannertool/source/3ds/lz11.cpp"
+        grep -n "u8 pad" "$RUNNER_TEMP/bannertool/source/3ds/lz11.cpp"
         mkdir -p "${{ inputs.out }}"
 
     - name: Build for Linux
