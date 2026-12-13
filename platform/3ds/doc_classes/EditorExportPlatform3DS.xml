@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="EditorExportPlatform3DS" inherits="EditorExportPlatform" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		The Nintendo 3DS export platform (the editor's Project &gt; Export &gt; Nintendo 3DS).
+	</brief_description>
+	<description>
+		Exports a project for the 3DS as a [code].3dsx[/code] (run from the Homebrew Launcher) or a [code].cia[/code] (installed with FBI). A [code].3dsx[/code] is written directly: the export template, a title and icon, and a RomFS with the project's [code].pck[/code]. A [code].cia[/code] also needs makerom and bannertool.
+		Preset options: [code skip-lint]application/title[/code], [code skip-lint]application/description[/code], [code skip-lint]application/author[/code], [code skip-lint]application/icon[/code] (defaults to the project icon), [code skip-lint]cia/banner[/code], [code skip-lint]cia/banner_audio[/code]. Editor Settings under [code]export/3ds[/code] hold the paths to [code]makerom[/code], [code]bannertool[/code] and [code]3dslink[/code], and the console address for "Run on 3DS".
+		Textures imported as VRAM Compressed are re-encoded as ETC1 (ETC1A4 with alpha), which the 3DS samples without decompressing; [code skip-lint]textures/etc1[/code] picks which textures this applies to, and [code]Disabled[/code] exports S3TC, decompressed on the 3DS. Lossless textures are stored as WebP, which the 3DS template reads too.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="application/author" type="String" setter="" getter="">
+		</member>
+		<member name="application/description" type="String" setter="" getter="">
+		</member>
+		<member name="application/icon" type="String" setter="" getter="">
+		</member>
+		<member name="application/title" type="String" setter="" getter="">
+		</member>
+		<member name="cia/banner" type="String" setter="" getter="">
+		</member>
+		<member name="cia/banner_audio" type="String" setter="" getter="">
+		</member>
+		<member name="cia/product_code" type="String" setter="" getter="">
+		</member>
+		<member name="cia/unique_id" type="int" setter="" getter="">
+		</member>
+		<member name="custom_template/debug" type="String" setter="" getter="">
+		</member>
+		<member name="custom_template/release" type="String" setter="" getter="">
+		</member>
+		<member name="textures/etc1" type="int" setter="" getter="">
+		</member>
+	</members>
+</class>

@@ -1,0 +1,51 @@
+name: 🎮 Nintendo 3DS Builds
+on:
+  workflow_call:
+  workflow_dispatch:
+
+# Global Settings
+env:
+  SCONS_CACHE_LIMIT: 4096
+
+concurrency:
+  group: ci-${{ github.actor }}-${{ github.head_ref || github.run_number }}-${{ github.ref }}-3ds
+  cancel-in-progress: true
+
+jobs:
+  templates:
+    runs-on: ubuntu-24.04
+    name: Templates (release + debug)
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Build the 3DS toolchain image
+        run: docker build -t godot3ds-build platform/3ds/docker
+
+      - name: Compile release and debug templates
+        run: |
+          sh platform/3ds/build.sh target=template_release
+          sh platform/3ds/build.sh target=template_debug
+
+      - name: Pack the templates
+        run: |
+          sh platform/3ds/install_templates.sh "$PWD/out"
+          dir=$(echo out/*)
+          for f in 3ds_release.3dsx 3ds_release.elf 3ds_debug.3dsx 3ds_debug.elf; do
+            test -f "$dir/$f" || { echo "Missing $f"; exit 1; }
+          done
+          mkdir -p tpz/templates dist
+          cp "$dir"/* tpz/templates/
+          basename "$dir" > tpz/templates/version.txt
+          cat tpz/templates/version.txt
+          (cd tpz && zip -q -r "../dist/godot-3ds-templates.tpz" templates)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: 3ds-templates
+          path: dist/godot-3ds-templates.tpz
+          retention-days: 60
