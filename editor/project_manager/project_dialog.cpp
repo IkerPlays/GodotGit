@@ -569,6 +569,10 @@ void ProjectDialog::ok_pressed() {
 			_set_message(TTRC("Invalid GitHub repository. Use \"user/repository\" or the repository URL."), MESSAGE_ERROR);
 			return;
 		}
+		if (GitHubSync::normalize_folder(github_folder->get_text()) == "?") {
+			_set_message(TTRC("Invalid GitHub folder. It can't contain \"..\" or \".git\"."), MESSAGE_ERROR);
+			return;
+		}
 	}
 
 	if (mode == MODE_NEW) {
@@ -647,7 +651,7 @@ void ProjectDialog::ok_pressed() {
 
 		// Connect the new project to its GitHub repository: the editor picks this up when it opens the project.
 		if (!github_target.is_empty()) {
-			const Error github_err = GitHubSync::write_project_config(path, github_target[0], github_target[1], String(), github_create->is_pressed(), true);
+			const Error github_err = GitHubSync::write_project_config(path, github_target[0], github_target[1], String(), github_create->is_pressed(), true, github_folder->get_text());
 			if (github_err != OK) {
 				ERR_PRINT("Couldn't write the GitHub sync configuration in the project path.");
 			}
@@ -1264,6 +1268,12 @@ ProjectDialog::ProjectDialog() {
 	github_create->set_text(TTRC("Create it if missing (private)"));
 	github_create->set_pressed(true);
 	github_row->add_child(github_create);
+
+	github_folder = memnew(LineEdit);
+	github_folder->set_placeholder(TTRC("Folder inside the repository (optional, e.g. games/my-game)"));
+	github_folder->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	github_folder->set_accessibility_name(TTRC("GitHub Folder (optional):"));
+	github_container->add_child(github_folder);
 
 	github_hint = memnew(Label);
 	github_hint->set_text(TTRC("You will sign in with your GitHub account when the project opens."));

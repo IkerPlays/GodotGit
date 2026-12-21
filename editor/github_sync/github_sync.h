@@ -143,6 +143,7 @@ private:
 	String repo_owner;
 	String repo;
 	String branch;
+	String folder; // Subfolder of the repository that holds the project ("" = repository root).
 	String user_login;
 	bool create_if_missing = false;
 	bool create_private = true;
@@ -168,6 +169,7 @@ private:
 
 	// Connection.
 	void _verify_and_resume(const String &p_token);
+	String _repo_path(const String &p_rel) const;
 	void _prepare_branch(const ErrorCallback &p_cb);
 	void _repo_ready(const Dictionary &p_repo_info, const ErrorCallback &p_cb);
 	void _ensure_branch(const String &p_owner, const String &p_repo, const String &p_wanted, const String &p_default_branch, const ErrorCallback &p_cb);
@@ -245,7 +247,9 @@ public:
 
 	// Writes <project>/.godotgit/config.cfg so the editor connects to the repository when the project
 	// is opened. `p_project_dir` is a filesystem path (or res://).
-	static Error write_project_config(const String &p_project_dir, const String &p_owner, const String &p_repo, const String &p_branch, bool p_create_if_missing, bool p_create_private);
+	static Error write_project_config(const String &p_project_dir, const String &p_owner, const String &p_repo, const String &p_branch, bool p_create_if_missing, bool p_create_private, const String &p_folder = String());
+	// Cleans a user-typed folder: "/a//b/" -> "a/b". Returns "?" when it is not allowed.
+	static String normalize_folder(const String &p_folder);
 
 	// Called once the editor is ready: resumes the connection stored in the project, if any.
 	void start();
@@ -261,7 +265,7 @@ public:
 	bool is_login_in_progress() const { return login_active; }
 	String get_account_login() const { return account_login; }
 
-	void connect_repo(const String &p_owner, const String &p_repo, const String &p_branch, const String &p_token, const ErrorCallback &p_cb);
+	void connect_repo(const String &p_owner, const String &p_repo, const String &p_branch, const String &p_token, const ErrorCallback &p_cb, const String &p_folder = String());
 	void create_and_connect(const String &p_repo_name, bool p_private, const String &p_token, const ErrorCallback &p_cb);
 	void disconnect_repo();
 	void invite(const String &p_username);
@@ -280,6 +284,7 @@ public:
 	String get_repo_owner() const { return repo_owner; }
 	String get_repo_name() const { return repo; }
 	String get_branch() const { return branch; }
+	String get_folder() const { return folder; }
 	String get_user_login() const { return user_login; }
 	bool has_saved_config() const { return !repo_owner.is_empty() && !repo.is_empty(); }
 
