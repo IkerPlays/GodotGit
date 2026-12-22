@@ -32,7 +32,9 @@ The session is stored on your computer; **Sign out** deletes it.
 
 ### In an already open project
 
-**GitHub** panel: pick one of your repositories or type `user/repo` (or a URL) with an optional branch, then **Connect**.
+**GitHub** panel: pick one of your repositories or type `user/repo` (or a URL) with an optional branch and an optional **Folder**, then **Connect**.
+With a folder (e.g. `games/my-game`) only that subfolder of the branch is synchronized: the project root maps to it, and everything else in
+the branch (engine sources, other projects...) is never downloaded, changed or deleted. The New Project dialog has the same field.
 If the repository already has content it is downloaded. **Create and connect** creates a new repository in your account.
 
 ### Collaborating
@@ -86,7 +88,7 @@ Every pass compares three states per file (git blob hash): **base** (last synchr
 - **Retries**: without network, or on errors, checks back off exponentially (up to 60 s).
 - **Ignored**: `.godot/`, `.git/`, `.godotgit/`, temporary files and whatever your `.gitignore` says
   (simple patterns: `*.ext`, `folder/`, `/path`; no `!` negations). A default `.gitignore` is created if missing.
-- **Repository link**: saved in the project itself, in `.godot_github.cfg` (owner, repository, branch; no secrets).
+- **Repository link**: saved in the project itself, in `.godot_github.cfg` (owner, repository, branch, folder; no secrets).
   It is synchronized with the repository, so anyone who opens the project (another computer, a fresh checkout, a teammate)
   is linked automatically and only has to sign in. Projects linked by older versions are migrated on open.
 - **Automatic repository per project**: when you open a project without a link, the editor links it by itself if

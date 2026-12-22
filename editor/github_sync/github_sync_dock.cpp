@@ -177,6 +177,11 @@ void GitHubSyncDock::_build_connect_box() {
 	branch_edit->set_placeholder(TTR("branch (optional)"));
 	branch_edit->set_custom_minimum_size(Size2(130, 0) * EDSCALE);
 	repo_row->add_child(branch_edit);
+	grid->add_child(_make_label(TTR("Folder")));
+	folder_edit = memnew(LineEdit);
+	folder_edit->set_placeholder(TTR("folder inside the repository (optional, e.g. games/my-game)"));
+	folder_edit->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	grid->add_child(folder_edit);
 	connect_button = memnew(Button);
 	connect_button->set_text(TTR("Connect"));
 	connect_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_connect_pressed));
@@ -434,8 +439,7 @@ void GitHubSyncDock::_connect_pressed() {
 	sync->connect_repo(parsed[0], parsed[1], branch_edit->get_text(), token_edit->get_text(), [id, this](const String &p_error) {
 		if (ObjectDB::get_instance(id)) {
 			_show_error(p_error);
-		}
-	});
+		} }, folder_edit->get_text());
 }
 
 void GitHubSyncDock::_create_pressed() {
@@ -488,6 +492,7 @@ void GitHubSyncDock::_on_connection_changed(bool p_connected) {
 		if (sync->has_saved_config()) {
 			repo_edit->set_text(sync->get_repo_owner() + "/" + sync->get_repo_name());
 			branch_edit->set_text(sync->get_branch());
+			folder_edit->set_text(sync->get_folder());
 		}
 		_set_connecting(false);
 	}

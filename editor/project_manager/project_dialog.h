@@ -100,6 +100,7 @@ private:
 
 	VBoxContainer *github_container = nullptr;
 	LineEdit *github_repo = nullptr;
+	LineEdit *github_folder = nullptr;
 	Label *github_hint = nullptr;
 	CheckBox *github_create = nullptr;
 

@@ -64,6 +64,7 @@ class GitHubSyncDock : public VBoxContainer {
 	LineEdit *token_edit = nullptr;
 	LineEdit *repo_edit = nullptr;
 	LineEdit *branch_edit = nullptr;
+	LineEdit *folder_edit = nullptr;
 	LineEdit *new_name_edit = nullptr;
 	CheckBox *private_check = nullptr;
 	Button *connect_button = nullptr;

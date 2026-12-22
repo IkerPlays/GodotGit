@@ -293,7 +293,7 @@ String GitHubSync::sanitize_repo_name(const String &p_name) {
 
 // ----------------------------------------------------- Project config on disk
 
-static Error _write_config_file(const String &p_project_dir, const String &p_owner, const String &p_repo, const String &p_branch, bool p_create_if_missing, bool p_private, bool p_auto, double p_poll_seconds) {
+static Error _write_config_file(const String &p_project_dir, const String &p_owner, const String &p_repo, const String &p_branch, bool p_create_if_missing, bool p_private, bool p_auto, double p_poll_seconds, const String &p_folder) {
 	const String data_dir = p_project_dir.path_join(GitHubSync::DATA_DIR_NAME);
 	Error err = DirAccess::make_dir_recursive_absolute(data_dir);
 	if (err != OK) {
@@ -331,6 +331,7 @@ static Error _write_config_file(const String &p_project_dir, const String &p_own
 	link->set_value("github", "branch", p_branch);
 	link->set_value("github", "create_if_missing", p_create_if_missing);
 	link->set_value("github", "private", p_private);
+	link->set_value("github", "folder", p_folder);
 	err = link->save(p_project_dir.path_join(GitHubSync::LINK_FILE_NAME));
 	if (err != OK) {
 		return err;
@@ -344,8 +345,24 @@ static Error _write_config_file(const String &p_project_dir, const String &p_own
 	return cfg->save(data_dir.path_join("config.cfg"));
 }
 
-Error GitHubSync::write_project_config(const String &p_project_dir, const String &p_owner, const String &p_repo, const String &p_branch, bool p_create_if_missing, bool p_create_private) {
-	return _write_config_file(p_project_dir, p_owner, p_repo, p_branch, p_create_if_missing, p_create_private, true, 4.0);
+String GitHubSync::normalize_folder(const String &p_folder) {
+	String text = p_folder.strip_edges().replace("\\", "/");
+	Vector<String> kept;
+	for (const String &part : text.split("/", false)) {
+		const String seg = part.strip_edges();
+		if (seg.is_empty() || seg == ".") {
+			continue;
+		}
+		if (seg == ".." || seg == ".git") {
+			return String("?");
+		}
+		kept.push_back(seg);
+	}
+	return String("/").join(kept);
+}
+
+Error GitHubSync::write_project_config(const String &p_project_dir, const String &p_owner, const String &p_repo, const String &p_branch, bool p_create_if_missing, bool p_create_private, const String &p_folder) {
+	return _write_config_file(p_project_dir, p_owner, p_repo, p_branch, p_create_if_missing, p_create_private, true, 4.0, normalize_folder(p_folder).replace("?", ""));
 }
 
 void GitHubSync::_remember_project() {
@@ -360,6 +377,7 @@ void GitHubSync::_remember_project() {
 	memory->set_value(section, "owner", repo_owner);
 	memory->set_value(section, "repo", repo);
 	memory->set_value(section, "branch", branch);
+	memory->set_value(section, "folder", folder);
 	memory->save(_project_memory_path());
 }
 
@@ -369,6 +387,7 @@ bool GitHubSync::_auto_link_project() {
 	String found_owner;
 	String found_repo;
 	String found_branch;
+	String found_folder;
 	String source;
 
 	Ref<ConfigFile> memory;
@@ -379,6 +398,7 @@ bool GitHubSync::_auto_link_project() {
 			found_owner = memory->get_value(section, "owner", "");
 			found_repo = memory->get_value(section, "repo", "");
 			found_branch = memory->get_value(section, "branch", "");
+			found_folder = memory->get_value(section, "folder", "");
 			source = TTR("remembered for this project");
 		}
 	}
@@ -393,7 +413,7 @@ bool GitHubSync::_auto_link_project() {
 		source = TTR("git remote \"origin\"");
 	}
 
-	if (_write_config_file("res://", found_owner, found_repo, found_branch, false, true, auto_sync, poll_seconds) != OK) {
+	if (_write_config_file("res://", found_owner, found_repo, found_branch, false, true, auto_sync, poll_seconds, found_folder) != OK) {
 		return false;
 	}
 	_log(vformat(TTR("Linked this project to %s/%s automatically (%s)."), found_owner, found_repo, source), LOG_INFO);
@@ -419,6 +439,10 @@ bool GitHubSync::_load_config() {
 	branch = source->get_value("github", "branch", "");
 	create_if_missing = source->get_value("github", "create_if_missing", false);
 	create_private = source->get_value("github", "private", true);
+	folder = normalize_folder(source->get_value("github", "folder", ""));
+	if (folder == "?") {
+		folder = "";
+	}
 	if (have_local) {
 		auto_sync = cfg->get_value("sync", "auto", true);
 		poll_seconds = CLAMP((double)cfg->get_value("sync", "poll_seconds", poll_seconds), 2.0, 60.0);
@@ -426,7 +450,7 @@ bool GitHubSync::_load_config() {
 
 	const bool valid = !repo_owner.is_empty() && !repo.is_empty();
 	if (valid && !have_link) {
-		_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds);
+		_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds, folder);
 	}
 	return valid;
 }
@@ -651,7 +675,12 @@ void GitHubSync::_verify_and_resume(const String &p_token) {
 
 // ============================================================ Connection
 
-void GitHubSync::connect_repo(const String &p_owner, const String &p_repo, const String &p_branch, const String &p_token, const ErrorCallback &p_cb) {
+void GitHubSync::connect_repo(const String &p_owner, const String &p_repo, const String &p_branch, const String &p_token, const ErrorCallback &p_cb, const String &p_folder) {
+	const String wanted_folder = normalize_folder(p_folder);
+	if (wanted_folder == "?") {
+		p_cb(TTR("Invalid folder: it can't contain \"..\" or \".git\"."));
+		return;
+	}
 	if (busy) {
 		p_cb(TTR("A synchronization is in progress."));
 		return;
@@ -702,11 +731,12 @@ void GitHubSync::connect_repo(const String &p_owner, const String &p_repo, const
 				repo_owner = p_owner;
 				repo = p_repo;
 				branch = wanted;
+				folder = wanted_folder;
 				create_if_missing = false;
 				_clear_state();
 				activity_dirty = true;
 				branch_ready = true;
-				_write_config_file("res://", repo_owner, repo, branch, false, create_private, auto_sync, poll_seconds);
+				_write_config_file("res://", repo_owner, repo, branch, false, create_private, auto_sync, poll_seconds, folder);
 				connected = true;
 				_save_state();
 				_remember_project();
@@ -1052,7 +1082,7 @@ void GitHubSync::_prepare_branch(const ErrorCallback &p_cb) {
 					return;
 				}
 				create_if_missing = false;
-				_write_config_file("res://", repo_owner, repo, branch, false, create_private, auto_sync, poll_seconds);
+				_write_config_file("res://", repo_owner, repo, branch, false, create_private, auto_sync, poll_seconds, folder);
 				_after_delay(1.5, [=]() {
 					_prepare_branch(p_cb);
 				});
@@ -1067,7 +1097,7 @@ void GitHubSync::_repo_ready(const Dictionary &p_repo_info, const ErrorCallback 
 	const String default_branch = p_repo_info.get("default_branch", "main");
 	if (branch.is_empty()) {
 		branch = default_branch;
-		_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds);
+		_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds, folder);
 	}
 	_ensure_branch(repo_owner, repo, branch, default_branch, p_cb);
 }
@@ -1206,14 +1236,14 @@ void GitHubSync::set_poll_seconds(double p_seconds) {
 	poll_seconds = CLAMP(p_seconds, 2.0, 60.0);
 	if (connected) {
 		poll_timer->start(poll_seconds);
-		_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds);
+		_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds, folder);
 	}
 }
 
 void GitHubSync::set_auto_sync(bool p_enabled) {
 	auto_sync = p_enabled;
 	if (connected) {
-		_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds);
+		_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds, folder);
 	}
 }
 
@@ -1396,7 +1426,14 @@ void GitHubSync::_run_fetch_tree(const std::shared_ptr<SyncRun> &p_run) {
 				if (String(item.get("type", "")) != "blob" || String(item.get("mode", "")) == "120000") {
 					continue;
 				}
-				const String rel = item.get("path", "");
+				String rel = item.get("path", "");
+				if (!folder.is_empty()) {
+					// Only the chosen folder takes part; everything else in the repository is left alone.
+					if (!rel.begins_with(folder + "/")) {
+						continue;
+					}
+					rel = rel.substr(folder.length() + 1);
+				}
 				if (rel.is_empty() || _remote_path_ignored(rel)) {
 					continue;
 				}
@@ -1693,7 +1730,7 @@ void GitHubSync::_run_push_commit(const std::shared_ptr<SyncRun> &p_run, const S
 	Array entries;
 	for (const KeyValue<String, String> &kv : p_run->pushes) {
 		Dictionary entry;
-		entry["path"] = kv.key;
+		entry["path"] = _repo_path(kv.key);
 		entry["mode"] = "100644";
 		entry["type"] = "blob";
 		if (kv.value.is_empty()) {
@@ -2040,6 +2077,10 @@ bool GitHubSync::_remote_path_ignored(const String &p_rel) const {
 }
 
 // ============================================================ Utilities
+
+String GitHubSync::_repo_path(const String &p_rel) const {
+	return folder.is_empty() ? p_rel : folder + "/" + p_rel;
+}
 
 void GitHubSync::_emit_status(const String &p_text, Status p_status) {
 	print_verbose("[GitHub sync] status: " + p_text);
