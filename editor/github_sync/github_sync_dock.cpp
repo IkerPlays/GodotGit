@@ -36,6 +36,7 @@
 #include "core/os/time.h"
 #include "editor/editor_string_names.h"
 #include "editor/github_sync/github_sync.h"
+#include "editor/github_sync/github_sync_conflicts.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/gui/button.h"
@@ -272,6 +273,14 @@ void GitHubSyncDock::_build_connected_box() {
 	open_button->set_text(TTR("Open on GitHub"));
 	open_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_open_on_github));
 	buttons->add_child(open_button);
+	conflicts_button = memnew(Button);
+	conflicts_button->set_text(TTR("Conflicts"));
+	conflicts_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_show_conflicts));
+	conflicts_button->hide();
+	buttons->add_child(conflicts_button);
+	conflict_dialog = memnew(GitHubSyncConflictDialog);
+	conflict_dialog->set_sync(sync);
+	add_child(conflict_dialog);
 	Button *disconnect_button = memnew(Button);
 	disconnect_button->set_text(TTR("Disconnect"));
 	disconnect_button->connect(SceneStringName(pressed), callable_mp(sync, &GitHubSync::disconnect_repo));
@@ -526,8 +535,21 @@ void GitHubSyncDock::_on_transfer_progress(bool p_upload, int p_done, int p_tota
 	transfer_label->set_text(vformat("%s %d/%d: %s", verb, MIN(p_done + (p_file.is_empty() ? 0 : 1), p_total), p_total, p_file));
 }
 
+void GitHubSyncDock::_show_conflicts() {
+	conflict_dialog->popup_conflicts();
+}
+
+void GitHubSyncDock::_update_conflicts_button() {
+	const int count = GitHubSyncConflictDialog::count_conflicts();
+	conflicts_button->set_visible(count > 0);
+	conflicts_button->set_text(vformat(TTR("Conflicts (%d)"), count));
+}
+
 void GitHubSyncDock::_on_status_changed(const String &p_text, int p_status) {
 	status_label->set_text(p_text);
+	if (p_status != GitHubSync::STATUS_SYNCING) {
+		_update_conflicts_button();
+	}
 	Color color = get_theme_color(SNAME("success_color"), EditorStringName(Editor));
 	switch (p_status) {
 		case GitHubSync::STATUS_SYNCING: {

@@ -35,6 +35,7 @@
 class Button;
 class CheckBox;
 class GitHubSync;
+class GitHubSyncConflictDialog;
 class HBoxContainer;
 class Label;
 class LineEdit;
@@ -79,6 +80,8 @@ class GitHubSyncDock : public VBoxContainer {
 	ProgressBar *transfer_bar = nullptr;
 	Label *transfer_label = nullptr;
 	Button *sync_button = nullptr;
+	Button *conflicts_button = nullptr;
+	GitHubSyncConflictDialog *conflict_dialog = nullptr;
 	CheckBox *auto_check = nullptr;
 	SpinBox *poll_spin = nullptr;
 	LineEdit *invite_edit = nullptr;
@@ -112,6 +115,8 @@ class GitHubSyncDock : public VBoxContainer {
 	void _poll_changed(double p_value);
 
 	void _on_connection_changed(bool p_connected);
+	void _show_conflicts();
+	void _update_conflicts_button();
 	void _on_status_changed(const String &p_text, int p_status);
 	void _on_transfer_progress(bool p_upload, int p_done, int p_total, const String &p_file);
 	void _on_log(const String &p_text, int p_level);
