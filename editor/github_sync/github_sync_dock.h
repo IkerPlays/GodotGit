@@ -40,6 +40,7 @@ class Label;
 class LineEdit;
 class LinkButton;
 class OptionButton;
+class ProgressBar;
 class RichTextLabel;
 class SpinBox;
 
@@ -75,6 +76,8 @@ class GitHubSyncDock : public VBoxContainer {
 	HBoxContainer *connected_box = nullptr;
 	Label *repo_label = nullptr;
 	Label *status_label = nullptr;
+	ProgressBar *transfer_bar = nullptr;
+	Label *transfer_label = nullptr;
 	Button *sync_button = nullptr;
 	CheckBox *auto_check = nullptr;
 	SpinBox *poll_spin = nullptr;
@@ -110,6 +113,7 @@ class GitHubSyncDock : public VBoxContainer {
 
 	void _on_connection_changed(bool p_connected);
 	void _on_status_changed(const String &p_text, int p_status);
+	void _on_transfer_progress(bool p_upload, int p_done, int p_total, const String &p_file);
 	void _on_log(const String &p_text, int p_level);
 	void _on_activity(const Array &p_entries);
 

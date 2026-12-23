@@ -1,15 +1,17 @@
 name: 🚀 Release
-# Builds the editors with a release number and, on main, publishes them as the GitHub release "build-<N>".
+# Builds the editors with a release number and publishes them as the GitHub release "build-<N>".
+# It runs only when started by hand (Actions > Release > Run workflow on main), so ordinary merges don't
+# trigger a full build of every platform. Pushing a tag "release-*" does it too.
 # Editors built here update themselves from that release (see editor/self_update).
 on:
   push:
-    branches: [main]
+    tags: ["release-*"]
   workflow_dispatch:
     inputs:
       publish:
         description: Publish a GitHub release (only honored on main).
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: release-${{ github.ref }}
@@ -90,7 +92,7 @@ jobs:
   publish:
     name: 📦 Publish release
     needs: [windows, android, linux, nintendo-3ds]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    if: (github.ref == 'refs/heads/main' && inputs.publish) || startsWith(github.ref, 'refs/tags/release-')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
