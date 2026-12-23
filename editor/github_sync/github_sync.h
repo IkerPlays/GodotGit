@@ -201,6 +201,13 @@ private:
 	void _run_apply(const std::shared_ptr<SyncRun> &p_run);
 	void _run_push(const std::shared_ptr<SyncRun> &p_run);
 	void _run_push_commit(const std::shared_ptr<SyncRun> &p_run, const String &p_message);
+	bool transfer_upload = false;
+	int transfer_total = 0;
+	int transfer_done = 0;
+	void _transfer_begin(bool p_upload, int p_total);
+	void _transfer_file_started(const String &p_file);
+	void _transfer_file_finished(const String &p_file);
+	void _transfer_end();
 	void _run_parallel(int p_count, const std::function<void(int, std::function<void()>)> &p_worker, const std::function<void()> &p_on_done);
 	String _make_commit_message(const std::shared_ptr<SyncRun> &p_run) const;
 

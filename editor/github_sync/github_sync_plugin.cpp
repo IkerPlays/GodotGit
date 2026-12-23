@@ -52,6 +52,7 @@ GitHubSyncEditorPlugin::GitHubSyncEditorPlugin() {
 	toolbar_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncEditorPlugin::_toolbar_pressed));
 
 	sync->connect("status_changed", callable_mp(this, &GitHubSyncEditorPlugin::_on_status_changed));
+	sync->connect("transfer_progress", callable_mp(this, &GitHubSyncEditorPlugin::_on_transfer_progress));
 	sync->connect("login_required", callable_mp(this, &GitHubSyncEditorPlugin::_toolbar_pressed));
 	connect("scene_saved", callable_mp(this, &GitHubSyncEditorPlugin::_on_scene_saved));
 	connect("resource_saved", callable_mp(this, &GitHubSyncEditorPlugin::_on_resource_saved));
@@ -89,6 +90,18 @@ void GitHubSyncEditorPlugin::_on_scene_saved(const String &p_path) {
 
 void GitHubSyncEditorPlugin::_on_resource_saved(const Ref<Resource> &p_resource) {
 	sync->notify_local_change();
+}
+
+void GitHubSyncEditorPlugin::_on_transfer_progress(bool p_upload, int p_done, int p_total, const String &p_file) {
+	if (!toolbar_button) {
+		return;
+	}
+	if (p_total <= 0) {
+		return; // The status handler restores the normal text.
+	}
+	const String arrow = p_upload ? String::utf8("↑") : String::utf8("↓");
+	toolbar_button->set_text(vformat("%s %s %d%%", TTR("GitHub"), arrow, (int)(100.0 * p_done / p_total)));
+	toolbar_button->set_tooltip_text(vformat("%s %d/%d: %s", p_upload ? TTR("Uploading") : TTR("Downloading"), MIN(p_done + 1, p_total), p_total, p_file));
 }
 
 void GitHubSyncEditorPlugin::_on_status_changed(const String &p_text, int p_status) {

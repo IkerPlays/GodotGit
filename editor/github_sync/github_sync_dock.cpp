@@ -45,6 +45,7 @@
 #include "scene/gui/line_edit.h"
 #include "scene/gui/link_button.h"
 #include "scene/gui/option_button.h"
+#include "scene/gui/progress_bar.h"
 #include "scene/gui/rich_text_label.h"
 #include "scene/gui/spin_box.h"
 #include "servers/display/display_server.h"
@@ -82,6 +83,7 @@ void GitHubSyncDock::build() {
 
 	sync->connect("connection_changed", callable_mp(this, &GitHubSyncDock::_on_connection_changed));
 	sync->connect("status_changed", callable_mp(this, &GitHubSyncDock::_on_status_changed));
+	sync->connect("transfer_progress", callable_mp(this, &GitHubSyncDock::_on_transfer_progress));
 	sync->connect("log_message", callable_mp(this, &GitHubSyncDock::_on_log));
 	sync->connect("activity_updated", callable_mp(this, &GitHubSyncDock::_on_activity));
 	sync->connect("device_code", callable_mp(this, &GitHubSyncDock::_on_device_code));
@@ -246,6 +248,19 @@ void GitHubSyncDock::_build_connected_box() {
 	status_label = memnew(Label);
 	status_label->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
 	left->add_child(status_label);
+
+	transfer_bar = memnew(ProgressBar);
+	transfer_bar->set_min(0);
+	transfer_bar->set_max(100);
+	transfer_bar->set_show_percentage(true);
+	transfer_bar->hide();
+	left->add_child(transfer_bar);
+
+	transfer_label = memnew(Label);
+	transfer_label->set_text_overrun_behavior(TextServer::OVERRUN_TRIM_ELLIPSIS);
+	transfer_label->set_clip_text(true);
+	transfer_label->hide();
+	left->add_child(transfer_label);
 
 	HBoxContainer *buttons = memnew(HBoxContainer);
 	left->add_child(buttons);
@@ -496,6 +511,19 @@ void GitHubSyncDock::_on_connection_changed(bool p_connected) {
 		}
 		_set_connecting(false);
 	}
+}
+
+void GitHubSyncDock::_on_transfer_progress(bool p_upload, int p_done, int p_total, const String &p_file) {
+	if (p_total <= 0) {
+		transfer_bar->hide();
+		transfer_label->hide();
+		return;
+	}
+	transfer_bar->show();
+	transfer_label->show();
+	transfer_bar->set_value(100.0 * p_done / p_total);
+	const String verb = p_upload ? TTR("Uploading") : TTR("Downloading");
+	transfer_label->set_text(vformat("%s %d/%d: %s", verb, MIN(p_done + (p_file.is_empty() ? 0 : 1), p_total), p_total, p_file));
 }
 
 void GitHubSyncDock::_on_status_changed(const String &p_text, int p_status) {

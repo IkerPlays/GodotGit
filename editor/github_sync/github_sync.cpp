@@ -567,6 +567,7 @@ GitHubSync::~GitHubSync() {
 }
 
 void GitHubSync::_bind_methods() {
+	ADD_SIGNAL(MethodInfo("transfer_progress", PropertyInfo(Variant::BOOL, "upload"), PropertyInfo(Variant::INT, "done"), PropertyInfo(Variant::INT, "total"), PropertyInfo(Variant::STRING, "file")));
 	ADD_SIGNAL(MethodInfo("status_changed", PropertyInfo(Variant::STRING, "text"), PropertyInfo(Variant::INT, "status")));
 	ADD_SIGNAL(MethodInfo("log_message", PropertyInfo(Variant::STRING, "text"), PropertyInfo(Variant::INT, "level")));
 	ADD_SIGNAL(MethodInfo("activity_updated", PropertyInfo(Variant::ARRAY, "entries")));
@@ -1561,10 +1562,36 @@ void GitHubSync::_run_parallel(int p_count, const std::function<void(int, std::f
 	state->launch();
 }
 
+// ------------------------------------------------ Transfer progress (file count based)
+
+void GitHubSync::_transfer_begin(bool p_upload, int p_total) {
+	transfer_upload = p_upload;
+	transfer_total = p_total;
+	transfer_done = 0;
+	emit_signal("transfer_progress", p_upload, 0, p_total, String());
+}
+
+void GitHubSync::_transfer_file_started(const String &p_file) {
+	print_verbose(vformat("[GitHub sync] %s %d/%d: %s", transfer_upload ? "uploading" : "downloading", transfer_done + 1, transfer_total, p_file));
+	emit_signal("transfer_progress", transfer_upload, transfer_done, transfer_total, p_file);
+}
+
+void GitHubSync::_transfer_file_finished(const String &p_file) {
+	transfer_done++;
+	emit_signal("transfer_progress", transfer_upload, transfer_done, transfer_total, p_file);
+}
+
+void GitHubSync::_transfer_end() {
+	transfer_total = 0;
+	transfer_done = 0;
+	emit_signal("transfer_progress", transfer_upload, 0, 0, String());
+}
+
 void GitHubSync::_run_download(const std::shared_ptr<SyncRun> &p_run) {
 	if (!p_run->downloads.is_empty()) {
 		_emit_status(vformat(TTR("Downloading %d file(s)..."), p_run->downloads.size()), STATUS_SYNCING);
 	}
+	_transfer_begin(false, p_run->downloads.size());
 
 	_run_parallel(
 			p_run->downloads.size(),
@@ -1575,7 +1602,9 @@ void GitHubSync::_run_download(const std::shared_ptr<SyncRun> &p_run) {
 				}
 				const String path = p_run->downloads[p_index].path;
 				const String sha = p_run->downloads[p_index].sha;
+				_transfer_file_started(path);
 				client->get_blob(repo_owner, repo, sha, [this, p_run, path, sha, p_done](const Dictionary &p_res) {
+					_transfer_file_finished(path);
 					if (!_res_ok(p_res)) {
 						p_run->failed = true;
 						_log(vformat(TTR("Couldn't download %s: %s"), path, _res_error(p_res)), LOG_ERROR);
@@ -1594,6 +1623,7 @@ void GitHubSync::_run_download(const std::shared_ptr<SyncRun> &p_run) {
 				});
 			},
 			[this, p_run]() {
+				_transfer_end();
 				if (p_run->failed) {
 					p_run->done(RUN_ERROR);
 					return;
@@ -1684,6 +1714,7 @@ void GitHubSync::_run_push(const std::shared_ptr<SyncRun> &p_run) {
 		}
 	}
 
+	_transfer_begin(true, blob_paths.size());
 	_run_parallel(
 			blob_paths.size(),
 			[this, p_run, blob_paths](int p_index, std::function<void()> p_done) {
@@ -1692,8 +1723,10 @@ void GitHubSync::_run_push(const std::shared_ptr<SyncRun> &p_run) {
 					return;
 				}
 				const String rel = blob_paths[p_index];
+				_transfer_file_started(rel);
 				const Vector<uint8_t> file_bytes = FileAccess::get_file_as_bytes(String("res://") + rel);
 				client->create_blob(repo_owner, repo, file_bytes, [this, p_run, rel, p_done](const Dictionary &p_res) {
+					_transfer_file_finished(rel);
 					if (!_res_ok(p_res)) {
 						p_run->failed = true;
 						_log(vformat(TTR("Couldn't upload %s: %s"), rel, _res_error(p_res)), LOG_ERROR);
@@ -1704,6 +1737,7 @@ void GitHubSync::_run_push(const std::shared_ptr<SyncRun> &p_run) {
 				});
 			},
 			[this, p_run, message]() {
+				_transfer_end();
 				if (p_run->failed) {
 					p_run->done(RUN_ERROR);
 					return;

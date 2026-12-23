@@ -46,6 +46,7 @@ class GitHubSyncEditorPlugin : public EditorPlugin {
 	Button *toolbar_button = nullptr;
 
 	void _on_status_changed(const String &p_text, int p_status);
+	void _on_transfer_progress(bool p_upload, int p_done, int p_total, const String &p_file);
 	void _on_scene_saved(const String &p_path);
 	void _on_resource_saved(const Ref<Resource> &p_resource);
 	void _toolbar_pressed();
