@@ -32,6 +32,9 @@
 
 #include "editor/plugins/editor_plugin.h"
 
+class ConfirmationDialog;
+class ItemList;
+class RichTextLabel;
 class SelfUpdater;
 
 // Built-in editor plugin: runs the GodotGit self-updater inside the editor and tells about it with toasts.
@@ -41,6 +44,16 @@ class SelfUpdateEditorPlugin : public EditorPlugin {
 
 	SelfUpdater *updater = nullptr;
 	bool manual_check = false;
+
+	ConfirmationDialog *whats_new = nullptr;
+	RichTextLabel *whats_new_text = nullptr;
+	ConfirmationDialog *older = nullptr;
+	ItemList *older_list = nullptr;
+
+	void _install_confirmed();
+	void _open_older();
+	void _older_listed();
+	void _install_older();
 
 	void _on_state_changed(int p_state, const String &p_message);
 	void _check_now();

@@ -12,6 +12,10 @@ on:
         description: Publish a GitHub release (only honored on main).
         type: boolean
         default: true
+      prerelease:
+        description: Mark the release as a pre-release (only editors set to "Include pre-releases" will update to it).
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -48,6 +52,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
         with:
           submodules: recursive
 
@@ -99,6 +105,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       BUILD_NUMBER: ${{ github.run_number }}
+      PRERELEASE: ${{ inputs.prerelease }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -138,8 +145,18 @@ jobs:
 
       - name: Publish the release
         run: |
+          FLAGS=""
+          if [ "${PRERELEASE}" = "true" ]; then FLAGS="--prerelease"; fi
+          {
+            echo "Automatic release of commit ${GITHUB_SHA}."
+            echo
+            echo "Editors built from this release update themselves to the newest build (Editor Settings > Network > Connection > Check For Updates). Android asks you to confirm the installation. Each file is listed with its SHA-256 in SHA256SUMS.txt."
+            echo
+            echo "## What's new"
+            git log --no-merges --pretty='- %s' "$(git describe --tags --abbrev=0 --match 'release-*' HEAD^ 2>/dev/null || echo HEAD~20)"..HEAD | head -40 || true
+          } > notes.md
           gh release create "build-${BUILD_NUMBER}" release/* \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
             --title "GodotGit build ${BUILD_NUMBER}" \
-            --notes "Automatic release of commit ${GITHUB_SHA}. Editors built from this release update themselves to the newest build (Editor Settings > Network > Connection > Check For Updates). Android asks you to confirm the installation. Each file is listed with its SHA-256 in SHA256SUMS.txt."
+            --notes-file notes.md ${FLAGS}

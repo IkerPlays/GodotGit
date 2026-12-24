@@ -524,6 +524,7 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 		// GodotGit updates itself from the releases of its own GitHub repository (see editor/self_update).
 		const String update_hint = "Disabled,Notify only,Install automatically";
 		EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, "network/connection/check_for_updates", EngineUpdateLabel::UpdateMode::AUTO_INSTALL, update_hint);
+		EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, "network/connection/update_channel", 0, "Stable,Include pre-releases");
 	}
 
 	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, "interface/editor/appearance/use_embedded_menu", false, "", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_EDITOR_BASIC_SETTING)

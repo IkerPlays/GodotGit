@@ -81,6 +81,8 @@ private:
 	static SelfUpdater *singleton;
 
 	HTTPRequest *http_api = nullptr;
+	HTTPRequest *http_list = nullptr;
+	Vector<Release> listed;
 	HTTPRequest *http_sums = nullptr;
 	HTTPRequest *http_download = nullptr;
 	Timer *start_timer = nullptr;
@@ -102,6 +104,8 @@ private:
 	void _set_state(State p_state, const String &p_message);
 	void _configure_http(HTTPRequest *p_http);
 
+	Release _parse_release(const Dictionary &p_release) const;
+	void _list_completed(int p_result, int p_code, const PackedStringArray &p_headers, const PackedByteArray &p_body);
 	void _api_completed(int p_result, int p_code, const PackedStringArray &p_headers, const PackedByteArray &p_body);
 	void _sums_completed(int p_result, int p_code, const PackedStringArray &p_headers, const PackedByteArray &p_body);
 	void _download_completed(int p_result, int p_code, const PackedStringArray &p_headers, const PackedByteArray &p_body);
@@ -127,6 +131,8 @@ public:
 	static String get_api_url();
 	static String get_platform_asset_name();
 	static Mode get_mode();
+	// "Stable" (default) only follows normal releases; "Include pre-releases" also follows pre-releases.
+	static bool include_prereleases();
 	static bool is_online_allowed();
 	static int parse_build_from_tag(const String &p_tag);
 	// Looks up the hash of `p_file` in the text of a SHA256SUMS file.
@@ -139,7 +145,12 @@ public:
 	// Checks now; installs by itself when `p_install` is true and a newer release exists.
 	void check_now(bool p_install);
 	// Downloads and installs the release found by the last check.
-	void install_available();
+	void install_available(bool p_allow_older = false);
+	// Lists the latest published releases (newest first) to let the user go back to an older build.
+	void list_releases();
+	const Vector<Release> &get_listed_releases() const { return listed; }
+	// Installs one of the listed releases, even an older one.
+	void install_release(int p_build);
 
 	State get_state() const { return state; }
 	String get_message() const { return message; }
