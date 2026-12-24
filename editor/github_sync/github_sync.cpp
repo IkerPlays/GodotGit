@@ -141,6 +141,73 @@ String GitHubSync::get_token_path() {
 	return EditorPaths::get_singleton()->get_config_dir().path_join("github_token");
 }
 
+static void _save_cached_login(const String &p_login);
+
+static String _accounts_path() {
+	return EditorPaths::get_singleton()->get_config_dir().path_join("github_accounts.cfg");
+}
+
+static void _remember_account(const String &p_login, const String &p_token) {
+	if (p_login.is_empty() || p_token.is_empty()) {
+		return;
+	}
+	Ref<ConfigFile> accounts;
+	accounts.instantiate();
+	accounts->load(_accounts_path());
+	if (String(accounts->get_value("tokens", p_login, "")) == p_token) {
+		return;
+	}
+	accounts->set_value("tokens", p_login, p_token);
+	if (accounts->save(_accounts_path()) == OK) {
+		FileAccess::set_unix_permissions(_accounts_path(), BitField<FileAccess::UnixPermissionFlags>((int)FileAccess::UNIX_READ_OWNER | (int)FileAccess::UNIX_WRITE_OWNER));
+	}
+}
+
+static void _forget_account(const String &p_login) {
+	Ref<ConfigFile> accounts;
+	accounts.instantiate();
+	if (p_login.is_empty() || accounts->load(_accounts_path()) != OK || !accounts->has_section_key("tokens", p_login)) {
+		return;
+	}
+	accounts->erase_section_key("tokens", p_login);
+	accounts->save(_accounts_path());
+}
+
+Vector<String> GitHubSync::get_known_accounts() {
+	Vector<String> names;
+	Ref<ConfigFile> accounts;
+	accounts.instantiate();
+	if (accounts->load(_accounts_path()) == OK && accounts->has_section("tokens")) {
+		for (const String &key : accounts->get_section_keys("tokens")) {
+			names.push_back(key);
+		}
+	}
+	return names;
+}
+
+bool GitHubSync::switch_account(const String &p_login) {
+	Ref<ConfigFile> accounts;
+	accounts.instantiate();
+	if (p_login.is_empty() || accounts->load(_accounts_path()) != OK || !accounts->has_section_key("tokens", p_login)) {
+		return false;
+	}
+	const String token = accounts->get_value("tokens", p_login, "");
+	if (token.is_empty() || !save_token(token)) {
+		return false;
+	}
+	client->set_token(token);
+	account_login = p_login;
+	_save_cached_login(p_login);
+	emit_signal("account_changed", account_login);
+	_log(vformat(TTR("Switched to the GitHub account %s."), p_login), LOG_INFO);
+	if (has_saved_config()) {
+		_verify_and_resume(token);
+	} else {
+		refresh_account();
+	}
+	return true;
+}
+
 String GitHubSync::get_client_id() {
 	String id = OS::get_singleton()->get_environment("GODOT_GITHUB_CLIENT_ID").strip_edges();
 	if (!id.is_empty()) {
@@ -996,6 +1063,7 @@ void GitHubSync::sign_out() {
 	busy = false;
 	branch_ready = false;
 	DirAccess::remove_absolute(get_token_path());
+	_forget_account(account_login);
 	_save_cached_login(String());
 	client->set_token(String());
 	account_login = String();
@@ -1023,6 +1091,7 @@ void GitHubSync::refresh_account() {
 		if (_res_ok(p_me)) {
 			account_login = _res_data(p_me).get("login", "");
 			_save_cached_login(account_login);
+			_remember_account(account_login, load_token());
 		} else if (_res_code(p_me) == 401) {
 			account_login = String();
 			_save_cached_login(String());
@@ -1227,13 +1296,13 @@ void GitHubSync::list_file_history(const String &p_rel, const HistoryCallback &p
 	}
 	const String path = _repo_path(p_rel.trim_prefix("res://"));
 	client->request(HTTPClient::METHOD_GET, vformat("%s/commits?sha=%s&per_page=30&path=%s", GitHubClient::repo_path(repo_owner, repo), branch.uri_encode(), path.uri_encode()), Variant(), [p_cb](const Dictionary &p_res) {
-		const Variant data = p_res["data"];
-		if (!_res_ok(p_res) || data.get_type() != Variant::ARRAY) {
+		const Variant payload = p_res["data"];
+		if (!_res_ok(p_res) || payload.get_type() != Variant::ARRAY) {
 			p_cb(Array(), TTR("Couldn't read the history: ") + _res_error(p_res));
 			return;
 		}
 		Array entries;
-		for (const Variant &item_var : Array(data)) {
+		for (const Variant &item_var : Array(payload)) {
 			const Dictionary item = item_var;
 			const Dictionary commit = item.get("commit", Dictionary());
 			const Dictionary author_info = commit.get("author", Dictionary());
@@ -1267,12 +1336,12 @@ void GitHubSync::restore_file_version(const String &p_rel, const String &p_commi
 			p_cb(TTR("Couldn't download that version: ") + _res_error(p_res));
 			return;
 		}
-		const Dictionary data = _res_data(p_res);
-		if (String(data.get("encoding", "")) != "base64") {
+		const Dictionary payload = _res_data(p_res);
+		if (String(payload.get("encoding", "")) != "base64") {
 			p_cb(TTR("That version is too big to restore from here."));
 			return;
 		}
-		const Vector<uint8_t> bytes = _decode_blob(data);
+		const Vector<uint8_t> bytes = _decode_blob(payload);
 		if (!_write_file(rel, bytes)) {
 			p_cb(TTR("Couldn't write the file."));
 			return;
@@ -1292,13 +1361,13 @@ void GitHubSync::list_branch_names(const BranchesCallback &p_cb) {
 		return;
 	}
 	client->request(HTTPClient::METHOD_GET, GitHubClient::repo_path(repo_owner, repo) + "/branches?per_page=100", Variant(), [p_cb](const Dictionary &p_res) {
-		const Variant data = p_res["data"];
-		if (!_res_ok(p_res) || data.get_type() != Variant::ARRAY) {
+		const Variant payload = p_res["data"];
+		if (!_res_ok(p_res) || payload.get_type() != Variant::ARRAY) {
 			p_cb(Vector<String>(), TTR("Couldn't list the branches: ") + _res_error(p_res));
 			return;
 		}
 		Vector<String> names;
-		for (const Variant &item : Array(data)) {
+		for (const Variant &item : Array(payload)) {
 			names.push_back(Dictionary(item).get("name", ""));
 		}
 		p_cb(names, String());

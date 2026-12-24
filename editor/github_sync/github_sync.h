@@ -274,6 +274,10 @@ public:
 	void list_my_repos(const std::function<void(const Vector<String> &, const String &)> &p_cb);
 	bool is_login_in_progress() const { return login_active; }
 	String get_account_login() const { return account_login; }
+	// Accounts that signed in on this computer (their tokens stay in the editor config folder, like the current one).
+	static Vector<String> get_known_accounts();
+	bool switch_account(const String &p_login);
+	bool is_signed_in_as_another() const { return get_known_accounts().size() > 1; }
 
 	void connect_repo(const String &p_owner, const String &p_repo, const String &p_branch, const String &p_token, const ErrorCallback &p_cb, const String &p_folder = String());
 	void create_and_connect(const String &p_repo_name, bool p_private, const String &p_token, const ErrorCallback &p_cb);

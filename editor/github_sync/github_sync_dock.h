@@ -57,6 +57,8 @@ class GitHubSyncDock : public VBoxContainer {
 	Label *account_label = nullptr;
 	Button *signin_button = nullptr;
 	Button *signout_button = nullptr;
+	Button *add_account_button = nullptr;
+	OptionButton *account_picker = nullptr;
 	HBoxContainer *code_row = nullptr;
 	Label *code_label = nullptr;
 	String current_code;
@@ -124,6 +126,7 @@ class GitHubSyncDock : public VBoxContainer {
 	void _switch_branch();
 	void _merge_branch();
 	void _create_branch();
+	void _account_picked(int p_index);
 	void _show_conflicts();
 	void _show_history();
 	void _update_conflicts_button();

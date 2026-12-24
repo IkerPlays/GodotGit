@@ -124,6 +124,14 @@ void GitHubSyncDock::_build_connect_box() {
 	signin_button->set_text(TTR("Sign in with GitHub"));
 	signin_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_signin_pressed));
 	account_row->add_child(signin_button);
+	account_picker = memnew(OptionButton);
+	account_picker->set_tooltip_text(TTR("Switch to another GitHub account you already signed in with."));
+	account_picker->connect(SceneStringName(item_selected), callable_mp(this, &GitHubSyncDock::_account_picked));
+	account_row->add_child(account_picker);
+	add_account_button = memnew(Button);
+	add_account_button->set_text(TTR("Add another account"));
+	add_account_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_signin_pressed));
+	account_row->add_child(add_account_button);
 	signout_button = memnew(Button);
 	signout_button->set_text(TTR("Sign out"));
 	signout_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_signout_pressed));
@@ -455,6 +463,10 @@ void GitHubSyncDock::_repo_picked(int p_index) {
 	}
 }
 
+void GitHubSyncDock::_account_picked(int p_index) {
+	sync->switch_account(account_picker->get_item_text(p_index));
+}
+
 void GitHubSyncDock::_update_account_ui() {
 	const bool signed_in = !sync->get_account_login().is_empty();
 	const bool in_progress = sync->is_login_in_progress();
@@ -462,6 +474,17 @@ void GitHubSyncDock::_update_account_ui() {
 	signin_button->set_visible(!signed_in);
 	signin_button->set_disabled(in_progress);
 	signout_button->set_visible(signed_in);
+	add_account_button->set_visible(signed_in);
+	add_account_button->set_disabled(in_progress);
+	const Vector<String> accounts = GitHubSync::get_known_accounts();
+	account_picker->clear();
+	for (int i = 0; i < accounts.size(); i++) {
+		account_picker->add_item(accounts[i]);
+		if (accounts[i] == sync->get_account_login()) {
+			account_picker->select(i);
+		}
+	}
+	account_picker->set_visible(signed_in && accounts.size() > 1);
 	code_row->set_visible(in_progress && !current_code.is_empty());
 	repo_picker->set_disabled(!signed_in);
 }
