@@ -75,6 +75,7 @@ public:
 	};
 
 	using ErrorCallback = std::function<void(const String &p_error)>; // Empty string = success.
+	using BranchesCallback = std::function<void(const Vector<String> &p_names, const String &p_error)>;
 	using HistoryCallback = std::function<void(const Array &p_entries, const String &p_error)>;
 
 	static const char *DATA_DIR_NAME; // ".godotgit" (local state, never synchronized)
@@ -171,6 +172,7 @@ private:
 	// Connection.
 	void _verify_and_resume(const String &p_token);
 	String _repo_path(const String &p_rel) const;
+	void _use_branch(const String &p_name);
 	void _prepare_branch(const ErrorCallback &p_cb);
 	void _repo_ready(const Dictionary &p_repo_info, const ErrorCallback &p_cb);
 	void _ensure_branch(const String &p_owner, const String &p_repo, const String &p_wanted, const String &p_default_branch, const ErrorCallback &p_cb);
@@ -278,6 +280,12 @@ public:
 	void disconnect_repo();
 	void invite(const String &p_username);
 	void refresh_activity();
+	// Branches: the project keeps its last synchronized state as the common ancestor when it changes branch,
+	// so files that differ between the branches are updated like "git checkout" does and local edits are kept.
+	void list_branch_names(const BranchesCallback &p_cb);
+	void switch_branch(const String &p_name, const ErrorCallback &p_cb);
+	void create_branch(const String &p_name, const ErrorCallback &p_cb);
+	void merge_branch(const String &p_from, const ErrorCallback &p_cb);
 	// Commits that touched one project file (newest first) and restoring one of its old versions.
 	void list_file_history(const String &p_rel, const HistoryCallback &p_cb);
 	void restore_file_version(const String &p_rel, const String &p_commit_sha, const ErrorCallback &p_cb);
