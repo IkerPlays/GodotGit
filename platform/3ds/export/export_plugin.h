@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "core/os/thread.h"
 #include "editor/export/editor_export_platform.h"
 #include "scene/resources/texture.h"
 
@@ -43,6 +44,14 @@ class EditorExportPlatform3DS : public EditorExportPlatform {
 
 	Ref<Texture2D> logo;
 	Ref<Texture2D> run_icon;
+	Thread fbi_thread; // Serves the .cia to the console's FBI while the editor keeps working.
+
+	enum RunKind {
+		RUN_3DSLINK,
+		RUN_EMULATOR,
+		RUN_FBI,
+	};
+	Vector<int> _run_kinds() const;
 
 	String _get_template(const Ref<EditorExportPreset> &p_preset, bool p_debug, String *r_error) const;
 	Ref<Image> _get_icon(const Ref<EditorExportPreset> &p_preset) const;
@@ -77,4 +86,6 @@ public:
 	String get_option_tooltip(int p_index) const override;
 	Ref<Texture2D> get_option_icon(int p_index) const override;
 	Error run(const Ref<EditorExportPreset> &p_preset, int p_option, BitField<EditorExportPlatform::DebugFlags> p_debug_flags) override;
+
+	~EditorExportPlatform3DS();
 };
