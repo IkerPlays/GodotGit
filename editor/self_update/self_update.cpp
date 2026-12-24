@@ -104,6 +104,10 @@ SelfUpdater::Mode SelfUpdater::get_mode() {
 	return (Mode)CLAMP((int)EDITOR_GET("network/connection/check_for_updates"), 0, 2);
 }
 
+bool SelfUpdater::include_prereleases() {
+	return EditorSettings::get_singleton() && (int)EDITOR_GET("network/connection/update_channel") == 1;
+}
+
 bool SelfUpdater::is_online_allowed() {
 	return EditorSettings::get_singleton() && int(EDITOR_GET("network/connection/network_mode")) == EditorSettings::NETWORK_ONLINE;
 }
@@ -461,6 +465,11 @@ SelfUpdater::SelfUpdater() {
 	add_child(http_api);
 	http_api->connect("request_completed", callable_mp(this, &SelfUpdater::_api_completed));
 
+	http_list = memnew(HTTPRequest);
+	http_list->set_timeout(20.0);
+	add_child(http_list);
+	http_list->connect("request_completed", callable_mp(this, &SelfUpdater::_list_completed));
+
 	http_sums = memnew(HTTPRequest);
 	http_sums->set_timeout(30.0);
 	add_child(http_sums);
@@ -498,6 +507,7 @@ SelfUpdater::~SelfUpdater() {
 
 void SelfUpdater::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::INT, "state"), PropertyInfo(Variant::STRING, "message")));
+	ADD_SIGNAL(MethodInfo("releases_listed"));
 	ADD_SIGNAL(MethodInfo("installed", PropertyInfo(Variant::INT, "build")));
 }
 
@@ -571,9 +581,73 @@ void SelfUpdater::check_now(bool p_install) {
 	headers.push_back("Accept: application/vnd.github+json");
 	headers.push_back("User-Agent: GodotGit-Updater");
 	headers.push_back("X-GitHub-Api-Version: 2022-11-28");
-	const Error err = http_api->request(get_api_url() + "/repos/" + get_repository() + "/releases/latest", headers);
+	const Error err = http_api->request(get_api_url() + "/repos/" + get_repository() + (include_prereleases() ? "/releases?per_page=10" : "/releases/latest"), headers);
 	if (err != OK) {
 		_fail(vformat(TTR("Could not check for updates (error %d)."), (int)err));
+	}
+}
+
+SelfUpdater::Release SelfUpdater::_parse_release(const Dictionary &p_release) const {
+	Release found;
+	found.tag = p_release.get("tag_name", "");
+	found.build = parse_build_from_tag(found.tag);
+	found.name = p_release.get("name", "");
+	found.notes = p_release.get("body", "");
+	found.page_url = p_release.get("html_url", "");
+	const String wanted = get_platform_asset_name();
+	for (const Variant &av : Array(p_release.get("assets", Array()))) {
+		const Dictionary a = av;
+		const String name = a.get("name", "");
+		if (name == wanted) {
+			found.asset_name = name;
+			found.asset_url = a.get("browser_download_url", "");
+			found.asset_size = a.get("size", 0);
+		} else if (name == SUMS_ASSET_NAME) {
+			found.sums_url = a.get("browser_download_url", "");
+		}
+	}
+	return found;
+}
+
+void SelfUpdater::list_releases() {
+	if (!is_online_allowed() || http_list->get_http_client_status() != HTTPClient::STATUS_DISCONNECTED) {
+		return;
+	}
+	_configure_http(http_list);
+	Vector<String> headers;
+	headers.push_back("Accept: application/vnd.github+json");
+	headers.push_back("User-Agent: GodotGit-Updater");
+	headers.push_back("X-GitHub-Api-Version: 2022-11-28");
+	http_list->request(get_api_url() + "/repos/" + get_repository() + "/releases?per_page=10", headers);
+}
+
+void SelfUpdater::_list_completed(int p_result, int p_code, const PackedStringArray &p_headers, const PackedByteArray &p_body) {
+	listed.clear();
+	if (p_result == HTTPRequest::RESULT_SUCCESS && p_code == 200) {
+		const Variant parsed = JSON::parse_string(String::utf8((const char *)p_body.ptr(), p_body.size()));
+		if (parsed.get_type() == Variant::ARRAY) {
+			for (const Variant &item : Array(parsed)) {
+				const Dictionary d = item;
+				if ((bool)d.get("draft", false)) {
+					continue;
+				}
+				const Release r = _parse_release(d);
+				if (r.build > 0 && !r.asset_url.is_empty()) {
+					listed.push_back(r);
+				}
+			}
+		}
+	}
+	emit_signal("releases_listed");
+}
+
+void SelfUpdater::install_release(int p_build) {
+	for (const Release &r : listed) {
+		if (r.build == p_build) {
+			release = r;
+			install_available(true);
+			return;
+		}
 	}
 }
 
@@ -591,18 +665,25 @@ void SelfUpdater::_api_completed(int p_result, int p_code, const PackedStringArr
 		return;
 	}
 	const Variant parsed = JSON::parse_string(String::utf8((const char *)p_body.ptr(), p_body.size()));
-	if (parsed.get_type() != Variant::DICTIONARY) {
+	Dictionary rel;
+	if (parsed.get_type() == Variant::ARRAY) {
+		// Pre-release channel: the newest published (non-draft) release, pre-releases included.
+		for (const Variant &item : Array(parsed)) {
+			const Dictionary candidate = item;
+			if (!(bool)candidate.get("draft", false) && parse_build_from_tag(candidate.get("tag_name", "")) > 0) {
+				rel = candidate;
+				break;
+			}
+		}
+	} else if (parsed.get_type() == Variant::DICTIONARY) {
+		rel = parsed;
+	}
+	if (rel.is_empty()) {
 		_fail(TTR("Failed to read the release information."));
 		return;
 	}
-	const Dictionary rel = parsed;
 
-	Release found;
-	found.tag = rel.get("tag_name", "");
-	found.build = parse_build_from_tag(found.tag);
-	found.name = rel.get("name", "");
-	found.notes = rel.get("body", "");
-	found.page_url = rel.get("html_url", "");
+	Release found = _parse_release(rel);
 	if (found.build <= 0) {
 		_fail(vformat(TTR("The latest release has an unknown tag (%s)."), found.tag));
 		return;
@@ -613,21 +694,8 @@ void SelfUpdater::_api_completed(int p_result, int p_code, const PackedStringArr
 		_set_state(STATE_UP_TO_DATE, vformat(TTR("GodotGit is up to date (build %d)."), current));
 		return;
 	}
-
-	const String wanted = get_platform_asset_name();
-	for (const Variant &av : Array(rel.get("assets", Array()))) {
-		const Dictionary a = av;
-		const String name = a.get("name", "");
-		if (name == wanted) {
-			found.asset_name = name;
-			found.asset_url = a.get("browser_download_url", "");
-			found.asset_size = a.get("size", 0);
-		} else if (name == SUMS_ASSET_NAME) {
-			found.sums_url = a.get("browser_download_url", "");
-		}
-	}
 	if (found.asset_url.is_empty()) {
-		_fail(vformat(TTR("Build %d has no file for this platform (%s)."), found.build, wanted));
+		_fail(vformat(TTR("Build %d has no file for this platform (%s)."), found.build, get_platform_asset_name()));
 		return;
 	}
 	release = found;
@@ -637,8 +705,8 @@ void SelfUpdater::_api_completed(int p_result, int p_code, const PackedStringArr
 	}
 }
 
-void SelfUpdater::install_available() {
-	if (is_busy() || release.build <= get_build_id() || release.asset_url.is_empty()) {
+void SelfUpdater::install_available(bool p_allow_older) {
+	if (is_busy() || (!p_allow_older && release.build <= get_build_id()) || release.asset_url.is_empty()) {
 		return;
 	}
 	if (release.sums_url.is_empty()) {

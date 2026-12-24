@@ -39,7 +39,11 @@
 #include "core/io/file_access.h"
 #include "core/io/image.h"
 #include "core/io/ip.h"
+#include "core/io/stream_peer_tcp.h"
+#include "core/io/tcp_server.h"
 #include "core/os/os.h"
+#include "core/os/time.h"
+#include "core/templates/safe_refcount.h"
 #include "editor/editor_node.h"
 #include "editor/export/editor_export.h"
 #include "editor/file_system/editor_paths.h"
@@ -728,17 +732,47 @@ void EditorExportPlatform3DS::initialize() {
 #endif
 }
 
+Vector<int> EditorExportPlatform3DS::_run_kinds() const {
+	Vector<int> kinds;
+	const String link = EDITOR_GET("export/3ds/3dslink");
+	if (!link.is_empty() && FileAccess::exists(link)) {
+		kinds.push_back(RUN_3DSLINK);
+	}
+	const String emulator = EDITOR_GET("export/3ds/emulator");
+	if (!emulator.is_empty() && FileAccess::exists(emulator)) {
+		kinds.push_back(RUN_EMULATOR);
+	}
+	const String console = EDITOR_GET("export/3ds/console_address");
+	if (!console.is_empty()) {
+		kinds.push_back(RUN_FBI);
+	}
+	return kinds;
+}
+
 int EditorExportPlatform3DS::get_options_count() const {
-	String link = EDITOR_GET("export/3ds/3dslink");
-	return (!link.is_empty() && FileAccess::exists(link)) ? 1 : 0;
+	return _run_kinds().size();
 }
 
 String EditorExportPlatform3DS::get_option_label(int p_index) const {
-	return TTR("Run on 3DS");
+	switch (_run_kinds()[p_index]) {
+		case RUN_EMULATOR:
+			return TTR("Run in the emulator");
+		case RUN_FBI:
+			return TTR("Install on 3DS (FBI)");
+		default:
+			return TTR("Run on 3DS");
+	}
 }
 
 String EditorExportPlatform3DS::get_option_tooltip(int p_index) const {
-	return TTR("Sends a debug build to the Homebrew Launcher over Wi-Fi with 3dslink (press Y in the launcher first). Remote debugging connects back to this editor.");
+	switch (_run_kinds()[p_index]) {
+		case RUN_EMULATOR:
+			return TTR("Exports a debug build and opens it with the emulator set in Editor Settings (Export > 3DS > Emulator).");
+		case RUN_FBI:
+			return TTR("Exports a .cia and installs it on the console at the address set in Editor Settings (Export > 3DS > Console Address). Open FBI > Remote Install > Receive URLs over the network on the console first.");
+		default:
+			return TTR("Sends a debug build to the Homebrew Launcher over Wi-Fi with 3dslink (press Y in the launcher first). Remote debugging connects back to this editor.");
+	}
 }
 
 Ref<Texture2D> EditorExportPlatform3DS::get_option_icon(int p_index) const {
@@ -769,7 +803,148 @@ static String _lan_address() {
 	return fallback;
 }
 
+struct FbiServe {
+	String file;
+	int http_port = 0;
+};
+
+static SafeFlag fbi_cancel;
+
+// Serves one file over HTTP until the console has downloaded it (or 5 minutes pass).
+static void _fbi_serve_thread(void *p_data) {
+	FbiServe *job = static_cast<FbiServe *>(p_data);
+	Ref<TCPServer> server;
+	server.instantiate();
+	if (server->listen(job->http_port) != OK) {
+		ERR_PRINT("3DS: couldn't listen on the port used to send the .cia to FBI.");
+		memdelete(job);
+		return;
+	}
+	Vector<uint8_t> payload = FileAccess::get_file_as_bytes(job->file);
+	const uint64_t start = OS::get_singleton()->get_ticks_msec();
+	bool served = false;
+	while (!served && !fbi_cancel.is_set() && OS::get_singleton()->get_ticks_msec() - start < 300000) {
+		if (!server->is_connection_available()) {
+			OS::get_singleton()->delay_usec(50000);
+			continue;
+		}
+		Ref<StreamPeerTCP> peer = server->take_connection();
+		// Read the request head.
+		String head;
+		const uint64_t t0 = OS::get_singleton()->get_ticks_msec();
+		while (!head.contains("\r\n\r\n") && OS::get_singleton()->get_ticks_msec() - t0 < 5000) {
+			peer->poll();
+			int avail = peer->get_available_bytes();
+			if (avail > 0) {
+				Vector<uint8_t> buf;
+				buf.resize(avail);
+				peer->get_data(buf.ptrw(), avail);
+				head += String::utf8((const char *)buf.ptr(), avail);
+			} else {
+				OS::get_singleton()->delay_usec(10000);
+			}
+		}
+		const bool is_head = head.begins_with("HEAD ");
+		const String header = vformat("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", (int64_t)payload.size());
+		const CharString hc = header.utf8();
+		peer->put_data((const uint8_t *)hc.get_data(), hc.length());
+		if (!is_head) {
+			int64_t sent = 0;
+			while (sent < payload.size() && peer->get_status() == StreamPeerTCP::STATUS_CONNECTED) {
+				int written = 0;
+				const int chunk = (int)MIN((int64_t)65536, payload.size() - sent);
+				if (peer->put_partial_data(payload.ptr() + sent, chunk, written) != OK) {
+					break;
+				}
+				sent += written;
+				if (written == 0) {
+					OS::get_singleton()->delay_usec(2000);
+				}
+			}
+			served = sent >= payload.size();
+		}
+		peer->disconnect_from_host();
+	}
+	server->stop();
+	print_line(served ? "3DS: the .cia was downloaded by the console." : "3DS: the console didn't download the .cia (timeout).");
+	memdelete(job);
+}
+
 Error EditorExportPlatform3DS::run(const Ref<EditorExportPreset> &p_preset, int p_option, BitField<EditorExportPlatform::DebugFlags> p_debug_flags) {
+	const int kind = _run_kinds()[p_option];
+	if (kind == RUN_EMULATOR) {
+		const String emulator = EDITOR_GET("export/3ds/emulator");
+		const String emu_path = EditorPaths::get_singleton()->get_temp_dir().path_join("godot_run.3dsx");
+		Error emu_err = export_project(p_preset, true, emu_path, p_debug_flags);
+		if (emu_err != OK) {
+			return emu_err;
+		}
+		List<String> emu_args;
+		emu_args.push_back(emu_path);
+		ProcessID pid = 0;
+		if (OS::get_singleton()->create_process(emulator, emu_args, &pid) != OK) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR("Run"), TTR("Couldn't start the emulator. Check Editor Settings > Export > 3DS > Emulator."));
+			return ERR_CANT_CREATE;
+		}
+		return OK;
+	}
+	if (kind == RUN_FBI) {
+		const String console = String(EDITOR_GET("export/3ds/console_address")).strip_edges();
+		const String lan_ip = _lan_address();
+		if (lan_ip.is_empty()) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR("Run"), TTR("Couldn't find this computer's address on the local network."));
+			return ERR_CANT_CONNECT;
+		}
+		const String cia_path = EditorPaths::get_singleton()->get_temp_dir().path_join("godot_run.cia");
+		Error fbi_err = export_project(p_preset, false, cia_path, p_debug_flags);
+		if (fbi_err != OK) {
+			return fbi_err;
+		}
+		// FBI "Receive URLs over the network": a 4-byte big-endian length and the URLs separated by newlines,
+		// sent to port 5000 of the console; the console then downloads the file from us.
+		const int http_port = 8080;
+		if (fbi_thread.is_started()) {
+			fbi_cancel.set();
+			fbi_thread.wait_to_finish();
+		}
+		fbi_cancel.clear();
+		FbiServe *job = memnew(FbiServe);
+		job->file = cia_path;
+		job->http_port = http_port;
+		fbi_thread.start(_fbi_serve_thread, job);
+
+		Ref<StreamPeerTCP> peer;
+		peer.instantiate();
+		if (peer->connect_to_host(console, 5000) != OK) {
+			fbi_cancel.set();
+			add_message(EXPORT_MESSAGE_ERROR, TTR("Run"), TTR("Couldn't reach FBI on the console. Is it waiting on Remote Install > Receive URLs over the network?"));
+			return ERR_CANT_CONNECT;
+		}
+		const uint64_t t0 = OS::get_singleton()->get_ticks_msec();
+		while (peer->get_status() == StreamPeerTCP::STATUS_CONNECTING && OS::get_singleton()->get_ticks_msec() - t0 < 5000) {
+			peer->poll();
+			OS::get_singleton()->delay_usec(20000);
+		}
+		if (peer->get_status() != StreamPeerTCP::STATUS_CONNECTED) {
+			fbi_cancel.set();
+			add_message(EXPORT_MESSAGE_ERROR, TTR("Run"), TTR("Couldn't reach FBI on the console. Is it waiting on Remote Install > Receive URLs over the network?"));
+			return ERR_CANT_CONNECT;
+		}
+		const CharString url = vformat("http://%s:%d/game.cia", lan_ip, http_port).utf8();
+		Vector<uint8_t> msg;
+		const uint32_t len = url.length();
+		msg.push_back((len >> 24) & 0xff);
+		msg.push_back((len >> 16) & 0xff);
+		msg.push_back((len >> 8) & 0xff);
+		msg.push_back(len & 0xff);
+		for (int i = 0; i < url.length(); i++) {
+			msg.push_back((uint8_t)url[i]);
+		}
+		peer->put_data(msg.ptr(), msg.size());
+		peer->disconnect_from_host();
+		return OK;
+	}
+
 	String link = EDITOR_GET("export/3ds/3dslink");
 	String path = EditorPaths::get_singleton()->get_temp_dir().path_join("godot_run.3dsx");
 	Error err = export_project(p_preset, true, path, p_debug_flags);
@@ -806,4 +981,11 @@ Error EditorExportPlatform3DS::run(const Ref<EditorExportPreset> &p_preset, int 
 		return ERR_CANT_CONNECT;
 	}
 	return OK;
+}
+
+EditorExportPlatform3DS::~EditorExportPlatform3DS() {
+	if (fbi_thread.is_started()) {
+		fbi_cancel.set();
+		fbi_thread.wait_to_finish();
+	}
 }

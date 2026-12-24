@@ -141,6 +141,73 @@ String GitHubSync::get_token_path() {
 	return EditorPaths::get_singleton()->get_config_dir().path_join("github_token");
 }
 
+static void _save_cached_login(const String &p_login);
+
+static String _accounts_path() {
+	return EditorPaths::get_singleton()->get_config_dir().path_join("github_accounts.cfg");
+}
+
+static void _remember_account(const String &p_login, const String &p_token) {
+	if (p_login.is_empty() || p_token.is_empty()) {
+		return;
+	}
+	Ref<ConfigFile> accounts;
+	accounts.instantiate();
+	accounts->load(_accounts_path());
+	if (String(accounts->get_value("tokens", p_login, "")) == p_token) {
+		return;
+	}
+	accounts->set_value("tokens", p_login, p_token);
+	if (accounts->save(_accounts_path()) == OK) {
+		FileAccess::set_unix_permissions(_accounts_path(), BitField<FileAccess::UnixPermissionFlags>((int)FileAccess::UNIX_READ_OWNER | (int)FileAccess::UNIX_WRITE_OWNER));
+	}
+}
+
+static void _forget_account(const String &p_login) {
+	Ref<ConfigFile> accounts;
+	accounts.instantiate();
+	if (p_login.is_empty() || accounts->load(_accounts_path()) != OK || !accounts->has_section_key("tokens", p_login)) {
+		return;
+	}
+	accounts->erase_section_key("tokens", p_login);
+	accounts->save(_accounts_path());
+}
+
+Vector<String> GitHubSync::get_known_accounts() {
+	Vector<String> names;
+	Ref<ConfigFile> accounts;
+	accounts.instantiate();
+	if (accounts->load(_accounts_path()) == OK && accounts->has_section("tokens")) {
+		for (const String &key : accounts->get_section_keys("tokens")) {
+			names.push_back(key);
+		}
+	}
+	return names;
+}
+
+bool GitHubSync::switch_account(const String &p_login) {
+	Ref<ConfigFile> accounts;
+	accounts.instantiate();
+	if (p_login.is_empty() || accounts->load(_accounts_path()) != OK || !accounts->has_section_key("tokens", p_login)) {
+		return false;
+	}
+	const String token = accounts->get_value("tokens", p_login, "");
+	if (token.is_empty() || !save_token(token)) {
+		return false;
+	}
+	client->set_token(token);
+	account_login = p_login;
+	_save_cached_login(p_login);
+	emit_signal("account_changed", account_login);
+	_log(vformat(TTR("Switched to the GitHub account %s."), p_login), LOG_INFO);
+	if (has_saved_config()) {
+		_verify_and_resume(token);
+	} else {
+		refresh_account();
+	}
+	return true;
+}
+
 String GitHubSync::get_client_id() {
 	String id = OS::get_singleton()->get_environment("GODOT_GITHUB_CLIENT_ID").strip_edges();
 	if (!id.is_empty()) {
@@ -996,6 +1063,7 @@ void GitHubSync::sign_out() {
 	busy = false;
 	branch_ready = false;
 	DirAccess::remove_absolute(get_token_path());
+	_forget_account(account_login);
 	_save_cached_login(String());
 	client->set_token(String());
 	account_login = String();
@@ -1023,6 +1091,7 @@ void GitHubSync::refresh_account() {
 		if (_res_ok(p_me)) {
 			account_login = _res_data(p_me).get("login", "");
 			_save_cached_login(account_login);
+			_remember_account(account_login, load_token());
 		} else if (_res_code(p_me) == 401) {
 			account_login = String();
 			_save_cached_login(String());
@@ -1217,6 +1286,192 @@ void GitHubSync::refresh_activity() {
 			entries.push_back(entry);
 		}
 		emit_signal("activity_updated", entries);
+	});
+}
+
+void GitHubSync::list_file_history(const String &p_rel, const HistoryCallback &p_cb) {
+	if (!connected) {
+		p_cb(Array(), TTR("Not connected to GitHub."));
+		return;
+	}
+	const String path = _repo_path(p_rel.trim_prefix("res://"));
+	client->request(HTTPClient::METHOD_GET, vformat("%s/commits?sha=%s&per_page=30&path=%s", GitHubClient::repo_path(repo_owner, repo), branch.uri_encode(), path.uri_encode()), Variant(), [p_cb](const Dictionary &p_res) {
+		const Variant payload = p_res["data"];
+		if (!_res_ok(p_res) || payload.get_type() != Variant::ARRAY) {
+			p_cb(Array(), TTR("Couldn't read the history: ") + _res_error(p_res));
+			return;
+		}
+		Array entries;
+		for (const Variant &item_var : Array(payload)) {
+			const Dictionary item = item_var;
+			const Dictionary commit = item.get("commit", Dictionary());
+			const Dictionary author_info = commit.get("author", Dictionary());
+			String who;
+			if (item.get("author", Variant()).get_type() == Variant::DICTIONARY) {
+				who = Dictionary(item["author"]).get("login", "");
+			}
+			if (who.is_empty()) {
+				who = author_info.get("name", "?");
+			}
+			Dictionary entry;
+			entry["sha"] = item.get("sha", "");
+			entry["message"] = String(commit.get("message", "")).get_slicec('\n', 0);
+			entry["author"] = who;
+			entry["date"] = author_info.get("date", "");
+			entries.push_back(entry);
+		}
+		p_cb(entries, String());
+	});
+}
+
+void GitHubSync::restore_file_version(const String &p_rel, const String &p_commit_sha, const ErrorCallback &p_cb) {
+	if (!connected) {
+		p_cb(TTR("Not connected to GitHub."));
+		return;
+	}
+	const String rel = p_rel.trim_prefix("res://");
+	const String url = vformat("%s/contents/%s?ref=%s", GitHubClient::repo_path(repo_owner, repo), GitHubClient::encode_path(_repo_path(rel)), p_commit_sha.uri_encode());
+	client->request(HTTPClient::METHOD_GET, url, Variant(), [this, rel, p_cb](const Dictionary &p_res) {
+		if (!_res_ok(p_res)) {
+			p_cb(TTR("Couldn't download that version: ") + _res_error(p_res));
+			return;
+		}
+		const Dictionary payload = _res_data(p_res);
+		if (String(payload.get("encoding", "")) != "base64") {
+			p_cb(TTR("That version is too big to restore from here."));
+			return;
+		}
+		const Vector<uint8_t> bytes = _decode_blob(payload);
+		if (!_write_file(rel, bytes)) {
+			p_cb(TTR("Couldn't write the file."));
+			return;
+		}
+		pending_refresh.push_back(rel);
+		_flush_editor_refresh();
+		notify_local_change(); // The restored version is uploaded like any other edit.
+		p_cb(String());
+	});
+}
+
+// ------------------------------------------------------------------ Branches
+
+void GitHubSync::list_branch_names(const BranchesCallback &p_cb) {
+	if (!connected) {
+		p_cb(Vector<String>(), TTR("Not connected to GitHub."));
+		return;
+	}
+	client->request(HTTPClient::METHOD_GET, GitHubClient::repo_path(repo_owner, repo) + "/branches?per_page=100", Variant(), [p_cb](const Dictionary &p_res) {
+		const Variant payload = p_res["data"];
+		if (!_res_ok(p_res) || payload.get_type() != Variant::ARRAY) {
+			p_cb(Vector<String>(), TTR("Couldn't list the branches: ") + _res_error(p_res));
+			return;
+		}
+		Vector<String> names;
+		for (const Variant &item : Array(payload)) {
+			names.push_back(Dictionary(item).get("name", ""));
+		}
+		p_cb(names, String());
+	});
+}
+
+// Points the project at another branch without forgetting the last synchronized state: the next sync is a
+// normal three-way merge (last state / local / new branch).
+void GitHubSync::_use_branch(const String &p_name) {
+	branch = p_name;
+	base_commit = "branch-switch"; // Not empty (it's no first sync) and never a real commit: forces a fetch.
+	ref_etag = "";
+	activity_dirty = true;
+	_write_config_file("res://", repo_owner, repo, branch, create_if_missing, create_private, auto_sync, poll_seconds, folder);
+	_remember_project();
+	_save_state();
+	emit_signal("connection_changed", true);
+	_log(vformat(TTR("Now using branch %s."), branch), LOG_INFO);
+	sync_now();
+}
+
+void GitHubSync::switch_branch(const String &p_name, const ErrorCallback &p_cb) {
+	const String name = p_name.strip_edges();
+	if (!connected || name.is_empty()) {
+		p_cb(TTR("Choose a branch."));
+		return;
+	}
+	if (busy) {
+		p_cb(TTR("A synchronization is in progress."));
+		return;
+	}
+	if (name == branch) {
+		p_cb(String());
+		return;
+	}
+	client->get_ref(repo_owner, repo, name, "", [this, name, p_cb](const Dictionary &p_res) {
+		if (!_res_ok(p_res)) {
+			p_cb(vformat(TTR("Branch '%s' not found: %s"), name, _res_error(p_res)));
+			return;
+		}
+		_use_branch(name);
+		p_cb(String());
+	});
+}
+
+void GitHubSync::create_branch(const String &p_name, const ErrorCallback &p_cb) {
+	const String name = p_name.strip_edges();
+	if (!connected || name.is_empty() || name.contains(" ") || name.contains("..")) {
+		p_cb(TTR("Write a valid branch name (no spaces)."));
+		return;
+	}
+	if (busy) {
+		p_cb(TTR("A synchronization is in progress."));
+		return;
+	}
+	client->get_ref(repo_owner, repo, branch, "", [this, name, p_cb](const Dictionary &p_res) {
+		if (!_res_ok(p_res)) {
+			p_cb(TTR("Couldn't read the current branch: ") + _res_error(p_res));
+			return;
+		}
+		const String head = Dictionary(_res_data(p_res).get("object", Dictionary())).get("sha", "");
+		client->create_ref(repo_owner, repo, name, head, [this, name, p_cb](const Dictionary &p_created) {
+			if (!_res_ok(p_created)) {
+				if (_res_code(p_created) == 422) {
+					p_cb(vformat(TTR("A branch called '%s' already exists."), name));
+				} else {
+					p_cb(TTR("Couldn't create the branch: ") + _res_error(p_created));
+				}
+				return;
+			}
+			_use_branch(name);
+			p_cb(String());
+		});
+	});
+}
+
+// Merges another branch into the current one on GitHub (a real merge commit); the result is then downloaded.
+void GitHubSync::merge_branch(const String &p_from, const ErrorCallback &p_cb) {
+	const String from = p_from.strip_edges();
+	if (!connected || from.is_empty() || from == branch) {
+		p_cb(TTR("Choose a different branch to merge into the current one."));
+		return;
+	}
+	if (busy) {
+		p_cb(TTR("A synchronization is in progress."));
+		return;
+	}
+	Dictionary body;
+	body["base"] = branch;
+	body["head"] = from;
+	body["commit_message"] = vformat("Merge branch '%s' into %s (Godot)", from, branch);
+	client->request(HTTPClient::METHOD_POST, GitHubClient::repo_path(repo_owner, repo) + "/merges", body, [this, from, p_cb](const Dictionary &p_res) {
+		const int code = _res_code(p_res);
+		if (code == 409) {
+			p_cb(TTR("The branches have conflicting changes. Resolve the merge on GitHub (Open on GitHub)."));
+			return;
+		}
+		if (!_res_ok(p_res)) {
+			p_cb(TTR("Couldn't merge: ") + _res_error(p_res));
+			return;
+		}
+		_log(code == 204 ? vformat(TTR("%s has nothing new to merge."), from) : vformat(TTR("Merged %s into %s."), from, branch), LOG_INFO);
+		sync_now();
+		p_cb(String());
 	});
 }
 

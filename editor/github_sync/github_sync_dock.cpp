@@ -34,9 +34,11 @@
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
 #include "core/os/time.h"
+#include "editor/editor_interface.h"
 #include "editor/editor_string_names.h"
 #include "editor/github_sync/github_sync.h"
 #include "editor/github_sync/github_sync_conflicts.h"
+#include "editor/github_sync/github_sync_history.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/gui/button.h"
@@ -122,6 +124,14 @@ void GitHubSyncDock::_build_connect_box() {
 	signin_button->set_text(TTR("Sign in with GitHub"));
 	signin_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_signin_pressed));
 	account_row->add_child(signin_button);
+	account_picker = memnew(OptionButton);
+	account_picker->set_tooltip_text(TTR("Switch to another GitHub account you already signed in with."));
+	account_picker->connect(SceneStringName(item_selected), callable_mp(this, &GitHubSyncDock::_account_picked));
+	account_row->add_child(account_picker);
+	add_account_button = memnew(Button);
+	add_account_button->set_text(TTR("Add another account"));
+	add_account_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_signin_pressed));
+	account_row->add_child(add_account_button);
 	signout_button = memnew(Button);
 	signout_button->set_text(TTR("Sign out"));
 	signout_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_signout_pressed));
@@ -246,6 +256,35 @@ void GitHubSyncDock::_build_connected_box() {
 	repo_label = memnew(Label);
 	left->add_child(repo_label);
 
+	HBoxContainer *branch_row = memnew(HBoxContainer);
+	left->add_child(branch_row);
+	branch_row->add_child(_make_label(TTR("Branch")));
+	branch_picker = memnew(OptionButton);
+	branch_picker->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	branch_picker->set_fit_to_longest_item(false);
+	branch_picker->connect("pressed", callable_mp(this, &GitHubSyncDock::_refresh_branches));
+	branch_row->add_child(branch_picker);
+	Button *switch_button = memnew(Button);
+	switch_button->set_text(TTR("Switch"));
+	switch_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_switch_branch));
+	branch_row->add_child(switch_button);
+	Button *merge_button = memnew(Button);
+	merge_button->set_text(TTR("Merge into current"));
+	merge_button->set_tooltip_text(TTR("Merge the selected branch into the one this project uses."));
+	merge_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_merge_branch));
+	branch_row->add_child(merge_button);
+
+	HBoxContainer *new_branch_row = memnew(HBoxContainer);
+	left->add_child(new_branch_row);
+	new_branch_edit = memnew(LineEdit);
+	new_branch_edit->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	new_branch_edit->set_placeholder(TTR("new branch name"));
+	new_branch_row->add_child(new_branch_edit);
+	Button *create_branch_button = memnew(Button);
+	create_branch_button->set_text(TTR("Create branch"));
+	create_branch_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_create_branch));
+	new_branch_row->add_child(create_branch_button);
+
 	status_label = memnew(Label);
 	status_label->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
 	left->add_child(status_label);
@@ -281,6 +320,13 @@ void GitHubSyncDock::_build_connected_box() {
 	conflict_dialog = memnew(GitHubSyncConflictDialog);
 	conflict_dialog->set_sync(sync);
 	add_child(conflict_dialog);
+	Button *history_button = memnew(Button);
+	history_button->set_text(TTR("File history"));
+	history_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_show_history));
+	buttons->add_child(history_button);
+	history_dialog = memnew(GitHubSyncHistoryDialog);
+	history_dialog->set_sync(sync);
+	add_child(history_dialog);
 	Button *disconnect_button = memnew(Button);
 	disconnect_button->set_text(TTR("Disconnect"));
 	disconnect_button->connect(SceneStringName(pressed), callable_mp(sync, &GitHubSync::disconnect_repo));
@@ -417,6 +463,10 @@ void GitHubSyncDock::_repo_picked(int p_index) {
 	}
 }
 
+void GitHubSyncDock::_account_picked(int p_index) {
+	sync->switch_account(account_picker->get_item_text(p_index));
+}
+
 void GitHubSyncDock::_update_account_ui() {
 	const bool signed_in = !sync->get_account_login().is_empty();
 	const bool in_progress = sync->is_login_in_progress();
@@ -424,6 +474,17 @@ void GitHubSyncDock::_update_account_ui() {
 	signin_button->set_visible(!signed_in);
 	signin_button->set_disabled(in_progress);
 	signout_button->set_visible(signed_in);
+	add_account_button->set_visible(signed_in);
+	add_account_button->set_disabled(in_progress);
+	const Vector<String> accounts = GitHubSync::get_known_accounts();
+	account_picker->clear();
+	for (int i = 0; i < accounts.size(); i++) {
+		account_picker->add_item(accounts[i]);
+		if (accounts[i] == sync->get_account_login()) {
+			account_picker->select(i);
+		}
+	}
+	account_picker->set_visible(signed_in && accounts.size() > 1);
 	code_row->set_visible(in_progress && !current_code.is_empty());
 	repo_picker->set_disabled(!signed_in);
 }
@@ -505,6 +566,7 @@ void GitHubSyncDock::_on_connection_changed(bool p_connected) {
 	connect_box->set_visible(!p_connected);
 	connected_box->set_visible(p_connected);
 	if (p_connected) {
+		_refresh_branches();
 		repo_label->set_text(vformat("%s/%s  -  %s  -  @%s", sync->get_repo_owner(), sync->get_repo_name(), sync->get_branch(), sync->get_user_login()));
 		auto_check->set_pressed_no_signal(sync->is_auto_sync());
 		poll_spin->set_value_no_signal(sync->get_poll_seconds());
@@ -533,6 +595,73 @@ void GitHubSyncDock::_on_transfer_progress(bool p_upload, int p_done, int p_tota
 	transfer_bar->set_value(100.0 * p_done / p_total);
 	const String verb = p_upload ? TTR("Uploading") : TTR("Downloading");
 	transfer_label->set_text(vformat("%s %d/%d: %s", verb, MIN(p_done + (p_file.is_empty() ? 0 : 1), p_total), p_total, p_file));
+}
+
+void GitHubSyncDock::_refresh_branches() {
+	const ObjectID id = get_instance_id();
+	sync->list_branch_names([id, this](const Vector<String> &p_names, const String &p_error) {
+		if (!ObjectDB::get_instance(id) || !p_error.is_empty()) {
+			return;
+		}
+		const String current = sync->get_branch();
+		branch_picker->clear();
+		for (int i = 0; i < p_names.size(); i++) {
+			branch_picker->add_item(p_names[i]);
+			if (p_names[i] == current) {
+				branch_picker->select(i);
+			}
+		}
+	});
+}
+
+void GitHubSyncDock::_branch_result(const String &p_error) {
+	if (!p_error.is_empty()) {
+		status_label->set_text(p_error);
+		status_label->add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
+	}
+	_refresh_branches();
+}
+
+void GitHubSyncDock::_switch_branch() {
+	if (branch_picker->get_selected() < 0) {
+		return;
+	}
+	const ObjectID id = get_instance_id();
+	sync->switch_branch(branch_picker->get_item_text(branch_picker->get_selected()), [id, this](const String &p_error) {
+		if (ObjectDB::get_instance(id)) {
+			_branch_result(p_error);
+		}
+	});
+}
+
+void GitHubSyncDock::_merge_branch() {
+	if (branch_picker->get_selected() < 0) {
+		return;
+	}
+	const ObjectID id = get_instance_id();
+	sync->merge_branch(branch_picker->get_item_text(branch_picker->get_selected()), [id, this](const String &p_error) {
+		if (ObjectDB::get_instance(id)) {
+			_branch_result(p_error);
+		}
+	});
+}
+
+void GitHubSyncDock::_create_branch() {
+	const ObjectID id = get_instance_id();
+	sync->create_branch(new_branch_edit->get_text(), [id, this](const String &p_error) {
+		if (!ObjectDB::get_instance(id)) {
+			return;
+		}
+		if (p_error.is_empty()) {
+			new_branch_edit->clear();
+		}
+		_branch_result(p_error);
+	});
+}
+
+void GitHubSyncDock::_show_history() {
+	const String current = EditorInterface::get_singleton()->get_current_path();
+	history_dialog->popup_history(current.begins_with("res://") && !current.ends_with("/") ? current : String());
 }
 
 void GitHubSyncDock::_show_conflicts() {

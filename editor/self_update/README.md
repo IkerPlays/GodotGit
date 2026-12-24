@@ -16,9 +16,16 @@ and install a newer build without any user action.
 
 ## Releases
 
-- Each push to `main` runs `.github/workflows/release.yml`, which builds the
-  editors with `GODOTGIT_BUILD_ID=<run number>` and publishes the release
-  `build-<N>`.
+- `.github/workflows/release.yml` runs when started by hand (Actions > Release >
+  Run workflow) or when a `release-*` tag is pushed. It builds the editors with
+  `GODOTGIT_BUILD_ID=<run number>` and publishes the release `build-<N>`, with the
+  list of changes since the previous `release-*` tag as release notes. Tick
+  "prerelease" to publish a pre-release.
+- The editor setting `network/connection/update_channel` chooses `Stable`
+  (default) or `Include pre-releases`.
+- `Project > Tools > Check for GodotGit Updates` shows the release notes and asks
+  before installing. `Install a Previous GodotGit Version...` lists the last 10
+  releases and installs the selected one, even if it is older.
 - Assets: `GodotGit-windows-x86_64.zip`, `GodotGit-linux-x86_64.zip`,
   `GodotGit-android-editor.apk` and `SHA256SUMS.txt`.
 - The updater only installs a release whose number is higher than its own, and

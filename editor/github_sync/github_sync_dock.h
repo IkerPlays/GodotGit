@@ -36,6 +36,7 @@ class Button;
 class CheckBox;
 class GitHubSync;
 class GitHubSyncConflictDialog;
+class GitHubSyncHistoryDialog;
 class HBoxContainer;
 class Label;
 class LineEdit;
@@ -56,6 +57,8 @@ class GitHubSyncDock : public VBoxContainer {
 	Label *account_label = nullptr;
 	Button *signin_button = nullptr;
 	Button *signout_button = nullptr;
+	Button *add_account_button = nullptr;
+	OptionButton *account_picker = nullptr;
 	HBoxContainer *code_row = nullptr;
 	Label *code_label = nullptr;
 	String current_code;
@@ -81,7 +84,10 @@ class GitHubSyncDock : public VBoxContainer {
 	Label *transfer_label = nullptr;
 	Button *sync_button = nullptr;
 	Button *conflicts_button = nullptr;
+	OptionButton *branch_picker = nullptr;
+	LineEdit *new_branch_edit = nullptr;
 	GitHubSyncConflictDialog *conflict_dialog = nullptr;
+	GitHubSyncHistoryDialog *history_dialog = nullptr;
 	CheckBox *auto_check = nullptr;
 	SpinBox *poll_spin = nullptr;
 	LineEdit *invite_edit = nullptr;
@@ -115,7 +121,14 @@ class GitHubSyncDock : public VBoxContainer {
 	void _poll_changed(double p_value);
 
 	void _on_connection_changed(bool p_connected);
+	void _refresh_branches();
+	void _branch_result(const String &p_error);
+	void _switch_branch();
+	void _merge_branch();
+	void _create_branch();
+	void _account_picked(int p_index);
 	void _show_conflicts();
+	void _show_history();
 	void _update_conflicts_button();
 	void _on_status_changed(const String &p_text, int p_status);
 	void _on_transfer_progress(bool p_upload, int p_done, int p_total, const String &p_file);

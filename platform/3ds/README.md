@@ -551,6 +551,14 @@ godot --headless --path <project> --export-release "3DS" game.3dsx
   "Run on 3DS" button appears for the 3DS preset. Press Y in the Homebrew
   Launcher, click the button, and the game starts with the editor's debugger,
   output and remote scene tree connected.
+- **Run in an emulator.** Set Editor Settings > Export > 3DS > **Emulator** to
+  the executable of Azahar, Lime3DS or Citra. A "Run in the emulator" button
+  exports a debug `.3dsx` and opens it there (no remote debugging).
+- **Install on the console with FBI.** Set the **Console Address** (the 3DS IP).
+  On the console open FBI > Remote Install > Receive URLs over the network, then
+  click "Install on 3DS (FBI)". The editor exports a `.cia`, sends its address to
+  FBI (port 5000) and serves the file on port 8080 until the console has
+  downloaded it. The PC and the console must be on the same network.
 - **Crash addresses.** A Luma crash screen shows the program counter (PC) and
   link register (LR). Resolve them against the release ELF with
   `arm-none-eabi-addr2line -e godot.3ds.template_release.arm32.elf <address>`.
