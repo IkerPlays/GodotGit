@@ -277,6 +277,7 @@ Array AITools::get_tool_definitions() {
 		req.push_back("path");
 		tools.push_back(_tool("validate_script", "Check a GDScript file for syntax and type errors using Godot's own parser. Run it after writing or editing scripts.", p, req));
 	}
+	tools.push_back(_tool("validate_project", "Check every GDScript file of the project (except addons) with Godot's own parser and list all the errors. Use it to find and fix what is broken, e.g. when the user says the project has errors.", Dictionary(), Array()));
 	tools.push_back(_tool("get_project_info", "Get the project name, Godot version, main scene, autoloads, the scenes currently open in the editor and the input actions.", Dictionary(), Array()));
 	{
 		Dictionary p;
@@ -315,6 +316,8 @@ String AITools::describe_call(const AIToolCall &p_call) {
 		return vformat(TTR("Search \"%s\""), String(a.get("query", "?")));
 	} else if (n == "validate_script") {
 		return vformat(TTR("Validate %s"), String(a.get("path", "?")));
+	} else if (n == "validate_project") {
+		return TTR("Validate all scripts");
 	} else if (n == "get_project_info") {
 		return TTR("Get project info");
 	}
@@ -355,6 +358,8 @@ AITools::Result AITools::execute(const AIToolCall &p_call, const String &p_chat_
 		return _move_file(p_call.args, p_chat_id);
 	} else if (n == "validate_script") {
 		return _validate_script(p_call.args);
+	} else if (n == "validate_project") {
+		return _validate_project();
 	} else if (n == "get_project_info") {
 		return _get_project_info();
 	} else if (n == "set_project_setting") {
@@ -697,6 +702,63 @@ AITools::Result AITools::_validate_script(const Dictionary &p_args) {
 		return _ok(out.is_empty() ? vformat(TTR("%s: no errors."), path) : vformat(TTR("%s: no errors, with warnings:\n"), path) + out);
 	}
 	Result r = _ok(out.is_empty() ? vformat(TTR("%s: the script is not valid."), path) : out);
+	r.is_error = true;
+	return r;
+}
+
+static void _collect_scripts(const String &p_dir, Vector<String> &r_scripts) {
+	Ref<DirAccess> dir = DirAccess::open(p_dir);
+	if (dir.is_null()) {
+		return;
+	}
+	for (const String &sub : dir->get_directories()) {
+		if (sub == "addons" && p_dir == "res://") {
+			continue;
+		}
+		if (!sub.begins_with(".") && !_is_protected_segment(sub)) {
+			_collect_scripts(p_dir.path_join(sub), r_scripts);
+		}
+	}
+	for (const String &file : dir->get_files()) {
+		if (file.get_extension().to_lower() == "gd") {
+			r_scripts.push_back(p_dir.path_join(file));
+		}
+	}
+}
+
+AITools::Result AITools::_validate_project() {
+	ScriptLanguage *lang = ScriptServer::get_language_for_extension("gd");
+	EditorLanguage *editor_lang = lang ? lang->get_editor_language() : nullptr;
+	if (!editor_lang) {
+		return _error(TTR("GDScript validation is not available."));
+	}
+	Vector<String> scripts;
+	_collect_scripts("res://", scripts);
+	scripts.sort();
+	String out;
+	int broken = 0;
+	int error_lines = 0;
+	for (const String &path : scripts) {
+		List<EditorLanguage::ScriptError> errors;
+		List<EditorLanguage::Warning> warnings;
+		editor_lang->validate(FileAccess::get_file_as_string(path), path, &errors, &warnings, nullptr, nullptr);
+		if (errors.is_empty()) {
+			continue;
+		}
+		broken++;
+		for (const EditorLanguage::ScriptError &e : errors) {
+			if (error_lines++ < 60) {
+				out += vformat("ERROR %s:%d: %s\n", path, e.start_line + 1, e.message);
+			}
+		}
+	}
+	if (broken == 0) {
+		return _ok(vformat(TTR("%d script(s) checked: no errors."), scripts.size()));
+	}
+	if (error_lines > 60) {
+		out += vformat(TTR("... and %d more error(s).\n"), error_lines - 60);
+	}
+	Result r = _ok(vformat(TTR("%d of %d script(s) have errors:\n"), broken, scripts.size()) + out);
 	r.is_error = true;
 	return r;
 }

@@ -241,6 +241,7 @@ String AIAssistant::_build_system_prompt() const {
 	s += "- Explore before you change: use list_files, search_files and read_file. Never guess file contents.\n";
 	s += "- Make the changes yourself with the tools instead of only describing them. Prefer edit_file for small changes and write_file for new files.\n";
 	s += "- After writing or editing a GDScript file, run validate_script and fix any errors.\n";
+	s += "- When the user says the project has errors, run validate_project to find every script error, then fix them one by one and validate again.\n";
 	s += "- Write idiomatic GDScript for the Godot version above (typed variables, signals, @export, @onready). Scenes (.tscn) and resources (.tres) are Godot's text formats; keep them valid and keep existing ids and UIDs.\n";
 	s += "- Do not touch files that are unrelated to the request, and do not invent assets that don't exist.\n";
 	s += "- Paths are inside the project (res://). Project settings are changed with set_project_setting.\n";
