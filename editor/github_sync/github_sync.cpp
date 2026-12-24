@@ -1220,6 +1220,70 @@ void GitHubSync::refresh_activity() {
 	});
 }
 
+void GitHubSync::list_file_history(const String &p_rel, const HistoryCallback &p_cb) {
+	if (!connected) {
+		p_cb(Array(), TTR("Not connected to GitHub."));
+		return;
+	}
+	const String path = _repo_path(p_rel.trim_prefix("res://"));
+	client->request(HTTPClient::METHOD_GET, vformat("%s/commits?sha=%s&per_page=30&path=%s", GitHubClient::repo_path(repo_owner, repo), branch.uri_encode(), path.uri_encode()), Variant(), [p_cb](const Dictionary &p_res) {
+		const Variant data = p_res["data"];
+		if (!_res_ok(p_res) || data.get_type() != Variant::ARRAY) {
+			p_cb(Array(), TTR("Couldn't read the history: ") + _res_error(p_res));
+			return;
+		}
+		Array entries;
+		for (const Variant &item_var : Array(data)) {
+			const Dictionary item = item_var;
+			const Dictionary commit = item.get("commit", Dictionary());
+			const Dictionary author_info = commit.get("author", Dictionary());
+			String who;
+			if (item.get("author", Variant()).get_type() == Variant::DICTIONARY) {
+				who = Dictionary(item["author"]).get("login", "");
+			}
+			if (who.is_empty()) {
+				who = author_info.get("name", "?");
+			}
+			Dictionary entry;
+			entry["sha"] = item.get("sha", "");
+			entry["message"] = String(commit.get("message", "")).get_slicec('\n', 0);
+			entry["author"] = who;
+			entry["date"] = author_info.get("date", "");
+			entries.push_back(entry);
+		}
+		p_cb(entries, String());
+	});
+}
+
+void GitHubSync::restore_file_version(const String &p_rel, const String &p_commit_sha, const ErrorCallback &p_cb) {
+	if (!connected) {
+		p_cb(TTR("Not connected to GitHub."));
+		return;
+	}
+	const String rel = p_rel.trim_prefix("res://");
+	const String url = vformat("%s/contents/%s?ref=%s", GitHubClient::repo_path(repo_owner, repo), GitHubClient::encode_path(_repo_path(rel)), p_commit_sha.uri_encode());
+	client->request(HTTPClient::METHOD_GET, url, Variant(), [this, rel, p_cb](const Dictionary &p_res) {
+		if (!_res_ok(p_res)) {
+			p_cb(TTR("Couldn't download that version: ") + _res_error(p_res));
+			return;
+		}
+		const Dictionary data = _res_data(p_res);
+		if (String(data.get("encoding", "")) != "base64") {
+			p_cb(TTR("That version is too big to restore from here."));
+			return;
+		}
+		const Vector<uint8_t> bytes = _decode_blob(data);
+		if (!_write_file(rel, bytes)) {
+			p_cb(TTR("Couldn't write the file."));
+			return;
+		}
+		pending_refresh.push_back(rel);
+		_flush_editor_refresh();
+		notify_local_change(); // The restored version is uploaded like any other edit.
+		p_cb(String());
+	});
+}
+
 // ============================================================ Triggers
 
 void GitHubSync::notify_local_change() {

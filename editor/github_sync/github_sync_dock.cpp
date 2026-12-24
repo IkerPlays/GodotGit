@@ -34,9 +34,11 @@
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
 #include "core/os/time.h"
+#include "editor/editor_interface.h"
 #include "editor/editor_string_names.h"
 #include "editor/github_sync/github_sync.h"
 #include "editor/github_sync/github_sync_conflicts.h"
+#include "editor/github_sync/github_sync_history.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/gui/button.h"
@@ -281,6 +283,13 @@ void GitHubSyncDock::_build_connected_box() {
 	conflict_dialog = memnew(GitHubSyncConflictDialog);
 	conflict_dialog->set_sync(sync);
 	add_child(conflict_dialog);
+	Button *history_button = memnew(Button);
+	history_button->set_text(TTR("File history"));
+	history_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_show_history));
+	buttons->add_child(history_button);
+	history_dialog = memnew(GitHubSyncHistoryDialog);
+	history_dialog->set_sync(sync);
+	add_child(history_dialog);
 	Button *disconnect_button = memnew(Button);
 	disconnect_button->set_text(TTR("Disconnect"));
 	disconnect_button->connect(SceneStringName(pressed), callable_mp(sync, &GitHubSync::disconnect_repo));
@@ -533,6 +542,11 @@ void GitHubSyncDock::_on_transfer_progress(bool p_upload, int p_done, int p_tota
 	transfer_bar->set_value(100.0 * p_done / p_total);
 	const String verb = p_upload ? TTR("Uploading") : TTR("Downloading");
 	transfer_label->set_text(vformat("%s %d/%d: %s", verb, MIN(p_done + (p_file.is_empty() ? 0 : 1), p_total), p_total, p_file));
+}
+
+void GitHubSyncDock::_show_history() {
+	const String current = EditorInterface::get_singleton()->get_current_path();
+	history_dialog->popup_history(current.begins_with("res://") && !current.ends_with("/") ? current : String());
 }
 
 void GitHubSyncDock::_show_conflicts() {

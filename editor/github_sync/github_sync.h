@@ -75,6 +75,7 @@ public:
 	};
 
 	using ErrorCallback = std::function<void(const String &p_error)>; // Empty string = success.
+	using HistoryCallback = std::function<void(const Array &p_entries, const String &p_error)>;
 
 	static const char *DATA_DIR_NAME; // ".godotgit" (local state, never synchronized)
 	static const char *LINK_FILE_NAME; // ".godot_github.cfg" (repository link, travels with the project)
@@ -277,6 +278,9 @@ public:
 	void disconnect_repo();
 	void invite(const String &p_username);
 	void refresh_activity();
+	// Commits that touched one project file (newest first) and restoring one of its old versions.
+	void list_file_history(const String &p_rel, const HistoryCallback &p_cb);
+	void restore_file_version(const String &p_rel, const String &p_commit_sha, const ErrorCallback &p_cb);
 
 	void sync_now();
 	void notify_local_change();
