@@ -296,6 +296,28 @@ void EditorLog::add_message(const String &p_msg, MessageType p_type) {
 	}
 }
 
+String EditorLog::get_recent_text(int p_max_lines, bool p_only_problems) const {
+	Vector<String> lines;
+	for (int i = messages.size() - 1; i >= 0 && lines.size() < p_max_lines; i--) {
+		const LogMessage &m = messages[i];
+		if (m.type == MSG_TYPE_EDITOR) {
+			continue;
+		}
+		const bool problem = m.type == MSG_TYPE_ERROR || m.type == MSG_TYPE_WARNING;
+		if (p_only_problems && !problem) {
+			continue;
+		}
+		String prefix = m.type == MSG_TYPE_ERROR ? "ERROR: " : (m.type == MSG_TYPE_WARNING ? "WARNING: " : "");
+		String line = prefix + m.text.strip_edges();
+		if (m.count > 1) {
+			line += vformat(" (x%d)", m.count);
+		}
+		lines.push_back(line);
+	}
+	lines.reverse();
+	return String("\n").join(lines);
+}
+
 void EditorLog::_set_dock_tab_icon(Ref<Texture2D> p_icon) {
 	set_dock_icon(p_icon);
 	set_force_show_icon(p_icon.is_valid());

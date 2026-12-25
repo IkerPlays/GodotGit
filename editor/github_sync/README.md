@@ -42,6 +42,12 @@ If the repository already has content it is downloaded. **Create and connect** c
 Use **Invite** (you must be an admin of the repository) or invite people from GitHub. Your teammate signs in with **their own**
 account, connects to the same repository and receives everything.
 
+The editor shows a notification when somebody else pushes to the branch. Other panel tools:
+
+- **File history**: commits that touched a file, and restoring an old version.
+- **Pull requests**: open pull requests of the repository (double-click opens one in the browser) and a button to start a new one from the current branch.
+- Commit messages start with `[Godot]`; change it with the editor setting `network/github/commit_prefix`.
+
 ## Sign-in setup (once per engine build)
 
 Sign in needs the **Client ID** of a GitHub *OAuth App* (it is public, not a secret):

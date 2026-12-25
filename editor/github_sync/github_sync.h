@@ -292,6 +292,7 @@ public:
 	void merge_branch(const String &p_from, const ErrorCallback &p_cb);
 	// Commits that touched one project file (newest first) and restoring one of its old versions.
 	void list_file_history(const String &p_rel, const HistoryCallback &p_cb);
+	void list_pull_requests(const HistoryCallback &p_cb);
 	void restore_file_version(const String &p_rel, const String &p_commit_sha, const ErrorCallback &p_cb);
 
 	void sync_now();

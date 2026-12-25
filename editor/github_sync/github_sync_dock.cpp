@@ -39,6 +39,7 @@
 #include "editor/github_sync/github_sync.h"
 #include "editor/github_sync/github_sync_conflicts.h"
 #include "editor/github_sync/github_sync_history.h"
+#include "editor/github_sync/github_sync_pulls.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/gui/button.h"
@@ -327,6 +328,13 @@ void GitHubSyncDock::_build_connected_box() {
 	history_dialog = memnew(GitHubSyncHistoryDialog);
 	history_dialog->set_sync(sync);
 	add_child(history_dialog);
+	Button *pulls_button = memnew(Button);
+	pulls_button->set_text(TTR("Pull requests"));
+	pulls_button->connect(SceneStringName(pressed), callable_mp(this, &GitHubSyncDock::_show_pulls));
+	buttons->add_child(pulls_button);
+	pulls_dialog = memnew(GitHubSyncPullsDialog);
+	pulls_dialog->set_sync(sync);
+	add_child(pulls_dialog);
 	Button *disconnect_button = memnew(Button);
 	disconnect_button->set_text(TTR("Disconnect"));
 	disconnect_button->connect(SceneStringName(pressed), callable_mp(sync, &GitHubSync::disconnect_repo));
@@ -662,6 +670,10 @@ void GitHubSyncDock::_create_branch() {
 void GitHubSyncDock::_show_history() {
 	const String current = EditorInterface::get_singleton()->get_current_path();
 	history_dialog->popup_history(current.begins_with("res://") && !current.ends_with("/") ? current : String());
+}
+
+void GitHubSyncDock::_show_pulls() {
+	pulls_dialog->popup_pulls();
 }
 
 void GitHubSyncDock::_show_conflicts() {

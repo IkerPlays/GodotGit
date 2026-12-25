@@ -1346,6 +1346,9 @@
 		<member name="network/debug/remote_port" type="int" setter="" getter="">
 			The port to listen to when starting the remote debugger. Godot will try to use port numbers above the configured number if the configured number is already taken by another application.
 		</member>
+		<member name="network/github/commit_prefix" type="String" setter="" getter="">
+			Text placed at the start of every commit message that the built-in GitHub sync creates (for example [code][Godot] Update scenes/main.tscn[/code]). Leave it empty to create messages without a prefix.
+		</member>
 		<member name="network/http_proxy/host" type="String" setter="" getter="">
 			The host to use to contact the HTTP and HTTPS proxy in the editor (for the asset store and export template downloads). See also [member network/http_proxy/port].
 			[b]Note:[/b] Godot currently doesn't automatically use system proxy settings, so you have to enter them manually here if needed.

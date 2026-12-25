@@ -34,6 +34,7 @@ repeats until the model answers (at most 25 steps per message; send another mess
 | `delete_file`, `move_file` | Delete or rename files |
 | `validate_script` | Check a `.gd` file with Godot's own parser (the model fixes its errors) |
 | `validate_project` | Check every `.gd` file of the project (except `addons/`) and list all the errors, so the model can fix them |
+| `get_output` | Read the latest errors/warnings of the editor's Output panel (what went wrong when running the game) |
 | `get_project_info` | Name, Godot version, main scene, autoloads, open scenes, input actions |
 | `set_project_setting` | Change a setting of `project.godot` |
 

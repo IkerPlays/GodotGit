@@ -180,6 +180,8 @@ protected:
 
 public:
 	void add_message(const String &p_msg, MessageType p_type = MSG_TYPE_STD);
+	// Last lines of the log as plain text (for the AI assistant); only errors and warnings if requested.
+	String get_recent_text(int p_max_lines, bool p_only_problems) const;
 	void register_undo_redo(UndoRedo *p_undo_redo);
 	void deinit();
 
