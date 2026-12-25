@@ -41,6 +41,8 @@
 #include "core/variant/variant_utility.h"
 #include "editor/ai_assistant/ai_store.h"
 #include "editor/editor_interface.h"
+#include "editor/editor_log.h"
+#include "editor/editor_node.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/script/script_editor_plugin.h"
 
@@ -278,6 +280,18 @@ Array AITools::get_tool_definitions() {
 		tools.push_back(_tool("validate_script", "Check a GDScript file for syntax and type errors using Godot's own parser. Run it after writing or editing scripts.", p, req));
 	}
 	tools.push_back(_tool("validate_project", "Check every GDScript file of the project (except addons) with Godot's own parser and list all the errors. Use it to find and fix what is broken, e.g. when the user says the project has errors.", Dictionary(), Array()));
+	{
+		Dictionary props;
+		Dictionary lines_prop;
+		lines_prop["type"] = "integer";
+		lines_prop["description"] = "How many of the latest lines to return (default 80, max 300).";
+		props["lines"] = lines_prop;
+		Dictionary problems_prop;
+		problems_prop["type"] = "boolean";
+		problems_prop["description"] = "Only errors and warnings (default true).";
+		props["only_problems"] = problems_prop;
+		tools.push_back(_tool("get_output", "Read the latest lines of the editor's Output panel (errors and warnings from running the game or from the editor). Use it to see why the game crashed or what went wrong at runtime.", props, Array()));
+	}
 	tools.push_back(_tool("get_project_info", "Get the project name, Godot version, main scene, autoloads, the scenes currently open in the editor and the input actions.", Dictionary(), Array()));
 	{
 		Dictionary p;
@@ -318,6 +332,8 @@ String AITools::describe_call(const AIToolCall &p_call) {
 		return vformat(TTR("Validate %s"), String(a.get("path", "?")));
 	} else if (n == "validate_project") {
 		return TTR("Validate all scripts");
+	} else if (n == "get_output") {
+		return TTR("Read the Output panel");
 	} else if (n == "get_project_info") {
 		return TTR("Get project info");
 	}
@@ -360,6 +376,8 @@ AITools::Result AITools::execute(const AIToolCall &p_call, const String &p_chat_
 		return _validate_script(p_call.args);
 	} else if (n == "validate_project") {
 		return _validate_project();
+	} else if (n == "get_output") {
+		return _get_output(p_call.args);
 	} else if (n == "get_project_info") {
 		return _get_project_info();
 	} else if (n == "set_project_setting") {
@@ -761,6 +779,19 @@ AITools::Result AITools::_validate_project() {
 	Result r = _ok(vformat(TTR("%d of %d script(s) have errors:\n"), broken, scripts.size()) + out);
 	r.is_error = true;
 	return r;
+}
+
+AITools::Result AITools::_get_output(const Dictionary &p_args) {
+	if (!EditorNode::get_singleton() || !EditorNode::get_log()) {
+		return _error(TTR("The Output panel is not available."));
+	}
+	const int lines = CLAMP(int(p_args.get("lines", 80)), 1, 300);
+	const bool only_problems = p_args.get("only_problems", true);
+	const String text = EditorNode::get_log()->get_recent_text(lines, only_problems);
+	if (text.is_empty()) {
+		return _ok(only_problems ? TTR("The Output panel has no errors or warnings.") : TTR("The Output panel is empty."));
+	}
+	return _ok(text);
 }
 
 AITools::Result AITools::_get_project_info() {

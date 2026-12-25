@@ -44,9 +44,11 @@ class GitHubSyncEditorPlugin : public EditorPlugin {
 	GitHubSync *sync = nullptr;
 	GitHubSyncDock *dock = nullptr;
 	Button *toolbar_button = nullptr;
+	String last_seen_commit; // Newest commit already shown, to announce only new pushes of other people.
 
 	void _on_status_changed(const String &p_text, int p_status);
 	void _on_transfer_progress(bool p_upload, int p_done, int p_total, const String &p_file);
+	void _on_activity(const Array &p_entries);
 	void _on_scene_saved(const String &p_path);
 	void _on_resource_saved(const Ref<Resource> &p_resource);
 	void _toolbar_pressed();

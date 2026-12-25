@@ -72,6 +72,7 @@ private:
 	static Result _move_file(const Dictionary &p_args, const String &p_chat_id);
 	static Result _validate_script(const Dictionary &p_args);
 	static Result _validate_project();
+	static Result _get_output(const Dictionary &p_args);
 	static Result _get_project_info();
 	static Result _set_project_setting(const Dictionary &p_args);
 };

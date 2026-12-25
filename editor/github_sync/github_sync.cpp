@@ -44,6 +44,7 @@
 #include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/script/script_editor_plugin.h"
+#include "editor/settings/editor_settings.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/timer.h"
 
@@ -2075,6 +2076,11 @@ void GitHubSync::_run_push_commit(const std::shared_ptr<SyncRun> &p_run, const S
 }
 
 String GitHubSync::_make_commit_message(const std::shared_ptr<SyncRun> &p_run) const {
+	String prefix = EDITOR_GET("network/github/commit_prefix");
+	prefix = prefix.strip_edges();
+	if (!prefix.is_empty()) {
+		prefix += " ";
+	}
 	Vector<String> lines;
 	for (const KeyValue<String, String> &kv : p_run->pushes) {
 		String verb = "Update";
@@ -2087,7 +2093,7 @@ String GitHubSync::_make_commit_message(const std::shared_ptr<SyncRun> &p_run) c
 	}
 	lines.sort();
 	if (lines.size() == 1) {
-		return "[Godot] " + lines[0];
+		return prefix + lines[0];
 	}
 	String body;
 	const int shown = MIN(lines.size(), 60);
@@ -2097,7 +2103,7 @@ String GitHubSync::_make_commit_message(const std::shared_ptr<SyncRun> &p_run) c
 	if (lines.size() > shown) {
 		body += vformat("\n... and %d more", lines.size() - shown);
 	}
-	return vformat("[Godot] %d changes in the project\n\n%s", lines.size(), body);
+	return vformat("%s%d changes in the project\n\n%s", prefix, lines.size(), body);
 }
 
 // ============================================================ Local files
