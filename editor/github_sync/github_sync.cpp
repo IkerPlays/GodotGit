@@ -1325,6 +1325,33 @@ void GitHubSync::list_file_history(const String &p_rel, const HistoryCallback &p
 	});
 }
 
+void GitHubSync::list_pull_requests(const HistoryCallback &p_cb) {
+	if (!connected) {
+		p_cb(Array(), TTR("Not connected to GitHub."));
+		return;
+	}
+	client->request(HTTPClient::METHOD_GET, vformat("%s/pulls?state=open&per_page=30", GitHubClient::repo_path(repo_owner, repo)), Variant(), [p_cb](const Dictionary &p_res) {
+		const Variant payload = p_res["data"];
+		if (!_res_ok(p_res) || payload.get_type() != Variant::ARRAY) {
+			p_cb(Array(), TTR("Couldn't read the pull requests: ") + _res_error(p_res));
+			return;
+		}
+		Array entries;
+		for (const Variant &item_var : Array(payload)) {
+			const Dictionary item = item_var;
+			Dictionary entry;
+			entry["number"] = item.get("number", 0);
+			entry["title"] = item.get("title", "");
+			entry["url"] = item.get("html_url", "");
+			entry["head"] = Dictionary(item.get("head", Dictionary())).get("ref", "");
+			entry["base"] = Dictionary(item.get("base", Dictionary())).get("ref", "");
+			entry["author"] = Dictionary(item.get("user", Dictionary())).get("login", "?");
+			entries.push_back(entry);
+		}
+		p_cb(entries, String());
+	});
+}
+
 void GitHubSync::restore_file_version(const String &p_rel, const String &p_commit_sha, const ErrorCallback &p_cb) {
 	if (!connected) {
 		p_cb(TTR("Not connected to GitHub."));

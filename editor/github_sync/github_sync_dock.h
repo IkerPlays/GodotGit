@@ -37,6 +37,7 @@ class CheckBox;
 class GitHubSync;
 class GitHubSyncConflictDialog;
 class GitHubSyncHistoryDialog;
+class GitHubSyncPullsDialog;
 class HBoxContainer;
 class Label;
 class LineEdit;
@@ -88,6 +89,7 @@ class GitHubSyncDock : public VBoxContainer {
 	LineEdit *new_branch_edit = nullptr;
 	GitHubSyncConflictDialog *conflict_dialog = nullptr;
 	GitHubSyncHistoryDialog *history_dialog = nullptr;
+	GitHubSyncPullsDialog *pulls_dialog = nullptr;
 	CheckBox *auto_check = nullptr;
 	SpinBox *poll_spin = nullptr;
 	LineEdit *invite_edit = nullptr;
@@ -129,6 +131,7 @@ class GitHubSyncDock : public VBoxContainer {
 	void _account_picked(int p_index);
 	void _show_conflicts();
 	void _show_history();
+	void _show_pulls();
 	void _update_conflicts_button();
 	void _on_status_changed(const String &p_text, int p_status);
 	void _on_transfer_progress(bool p_upload, int p_done, int p_total, const String &p_file);
