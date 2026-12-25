@@ -25,7 +25,7 @@ jobs:
     steps:
       - name: Rerun if every failure is a known flake
         run: |
-          patterns='MoltenVK SDK installation directory not found|io.github.gradle-nexus.publish-plugin|Could not resolve all files for configuration|Connection reset|Read timed out|TLS handshake timeout|503 Service Unavailable|Check for GDExtension compatibility'
+          patterns='MoltenVK SDK installation directory not found|io.github.gradle-nexus.publish-plugin|Could not resolve all files for configuration|Connection reset|Read timed out|TLS handshake timeout|503 Service Unavailable|godot-headers/.*extension_api.json:$'
           jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100&filter=latest" --jq '.jobs[]|select(.conclusion=="failure")|.id')
           [ -n "$jobs" ] || { echo "No failed jobs."; exit 0; }
           for id in $jobs; do
