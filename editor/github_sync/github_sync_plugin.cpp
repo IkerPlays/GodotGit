@@ -163,4 +163,13 @@ void GitHubSyncEditorPlugin::_on_status_changed(const String &p_text, int p_stat
 	}
 	toolbar_button->set_text(TTR("GitHub") + " " + icon);
 	toolbar_button->set_tooltip_text(p_text);
+
+	// Make a new error visible even when the GitHub panel is closed.
+	if (p_status == GitHubSync::STATUS_ERROR && last_status != GitHubSync::STATUS_ERROR) {
+		EditorToaster *toaster = EditorToaster::get_singleton();
+		if (toaster) {
+			toaster->popup_str(TTR("GitHub sync: ") + p_text, EditorToaster::SEVERITY_WARNING);
+		}
+	}
+	last_status = p_status;
 }

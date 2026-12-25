@@ -552,7 +552,8 @@ godot --headless --path <project> --export-release "3DS" game.3dsx
   Launcher, click the button, and the game starts with the editor's debugger,
   output and remote scene tree connected.
 - **Run in an emulator.** Set Editor Settings > Export > 3DS > **Emulator** to
-  the executable of Azahar, Lime3DS or Citra. A "Run in the emulator" button
+  the executable of Azahar, Lime3DS or Citra (if left empty, the editor looks for `azahar`, `lime3ds`
+  or `citra` in the PATH). A "Run in the emulator" button
   exports a debug `.3dsx` and opens it there (no remote debugging).
 - **Install on the console with FBI.** Set the **Console Address** (the 3DS IP).
   On the console open FBI > Remote Install > Receive URLs over the network, then
