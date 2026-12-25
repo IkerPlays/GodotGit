@@ -52,6 +52,8 @@ class EditorExportPlatform3DS : public EditorExportPlatform {
 		RUN_FBI,
 	};
 	Vector<int> _run_kinds() const;
+	// The emulator from Editor Settings, or one found in the PATH (Azahar, Lime3DS, Citra).
+	static String _find_emulator();
 
 	String _get_template(const Ref<EditorExportPreset> &p_preset, bool p_debug, String *r_error) const;
 	Ref<Image> _get_icon(const Ref<EditorExportPreset> &p_preset) const;
