@@ -35,6 +35,7 @@
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/json.h"
+#include "core/io/resource_loader.h"
 #include "core/object/editor_language.h"
 #include "core/object/script_language.h"
 #include "core/os/time.h"
@@ -45,6 +46,7 @@
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/script/script_editor_plugin.h"
+#include "scene/resources/packed_scene.h"
 
 static const int64_t MAX_READ_CHARS = 100000;
 static const int64_t MAX_WRITE_BYTES = 4 * 1024 * 1024;
@@ -279,6 +281,13 @@ Array AITools::get_tool_definitions() {
 		req.push_back("path");
 		tools.push_back(_tool("validate_script", "Check a GDScript file for syntax and type errors using Godot's own parser. Run it after writing or editing scripts.", p, req));
 	}
+	{
+		Dictionary p;
+		p["path"] = _prop("string", "Path of a .tscn scene.");
+		Array req;
+		req.push_back("path");
+		tools.push_back(_tool("get_scene_tree", "Show the node tree of a scene (node names, types and instanced scenes) without reading the whole .tscn file.", p, req));
+	}
 	tools.push_back(_tool("validate_project", "Check every GDScript file of the project (except addons) with Godot's own parser and list all the errors. Use it to find and fix what is broken, e.g. when the user says the project has errors.", Dictionary(), Array()));
 	{
 		Dictionary props;
@@ -334,6 +343,8 @@ String AITools::describe_call(const AIToolCall &p_call) {
 		return TTR("Validate all scripts");
 	} else if (n == "get_output") {
 		return TTR("Read the Output panel");
+	} else if (n == "get_scene_tree") {
+		return vformat(TTR("Read the node tree of %s"), String(a.get("path", "?")));
 	} else if (n == "get_project_info") {
 		return TTR("Get project info");
 	}
@@ -378,6 +389,8 @@ AITools::Result AITools::execute(const AIToolCall &p_call, const String &p_chat_
 		return _validate_project();
 	} else if (n == "get_output") {
 		return _get_output(p_call.args);
+	} else if (n == "get_scene_tree") {
+		return _get_scene_tree(p_call.args);
 	} else if (n == "get_project_info") {
 		return _get_project_info();
 	} else if (n == "set_project_setting") {
@@ -779,6 +792,36 @@ AITools::Result AITools::_validate_project() {
 	Result r = _ok(vformat(TTR("%d of %d script(s) have errors:\n"), broken, scripts.size()) + out);
 	r.is_error = true;
 	return r;
+}
+
+AITools::Result AITools::_get_scene_tree(const Dictionary &p_args) {
+	String path;
+	String err;
+	if (!_normalize_path(p_args.get("path", ""), path, err)) {
+		return _error(err);
+	}
+	if (!FileAccess::exists(path)) {
+		return _error(vformat(TTR("%s does not exist."), path));
+	}
+	Ref<PackedScene> scene = ResourceLoader::load(path, "PackedScene");
+	if (scene.is_null()) {
+		return _error(vformat(TTR("%s is not a valid scene."), path));
+	}
+	Ref<SceneState> state = scene->get_state();
+	String out;
+	for (int i = 0; i < state->get_node_count(); i++) {
+		const NodePath node_path = state->get_node_path(i);
+		const int depth = i == 0 ? 0 : node_path.get_name_count() + 1;
+		String line = String("  ").repeat(depth) + (i == 0 ? String(state->get_node_name(i)) : String(node_path.get_name(node_path.get_name_count() - 1)));
+		const Ref<PackedScene> instance = state->get_node_instance(i);
+		if (instance.is_valid()) {
+			line += " (instance of " + instance->get_path() + ")";
+		} else {
+			line += " (" + String(state->get_node_type(i)) + ")";
+		}
+		out += line + "\n";
+	}
+	return _ok(out);
 }
 
 AITools::Result AITools::_get_output(const Dictionary &p_args) {

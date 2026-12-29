@@ -732,14 +732,38 @@ void EditorExportPlatform3DS::initialize() {
 #endif
 }
 
+String EditorExportPlatform3DS::_find_emulator() {
+	const String configured = EDITOR_GET("export/3ds/emulator");
+	if (!configured.is_empty()) {
+		return FileAccess::exists(configured) ? configured : String();
+	}
+	const String path_env = OS::get_singleton()->get_environment("PATH");
+#ifdef WINDOWS_ENABLED
+	const String separator = ";";
+	const String suffix = ".exe";
+#else
+	const String separator = ":";
+	const String suffix = "";
+#endif
+	const char *names[] = { "azahar", "lime3ds-gui", "lime3ds", "citra-qt", "citra" };
+	for (const String &dir : path_env.split(separator, false)) {
+		for (const char *name : names) {
+			const String candidate = dir.path_join(String(name) + suffix);
+			if (FileAccess::exists(candidate)) {
+				return candidate;
+			}
+		}
+	}
+	return String();
+}
+
 Vector<int> EditorExportPlatform3DS::_run_kinds() const {
 	Vector<int> kinds;
 	const String link = EDITOR_GET("export/3ds/3dslink");
 	if (!link.is_empty() && FileAccess::exists(link)) {
 		kinds.push_back(RUN_3DSLINK);
 	}
-	const String emulator = EDITOR_GET("export/3ds/emulator");
-	if (!emulator.is_empty() && FileAccess::exists(emulator)) {
+	if (!_find_emulator().is_empty()) {
 		kinds.push_back(RUN_EMULATOR);
 	}
 	const String console = EDITOR_GET("export/3ds/console_address");
@@ -767,7 +791,7 @@ String EditorExportPlatform3DS::get_option_label(int p_index) const {
 String EditorExportPlatform3DS::get_option_tooltip(int p_index) const {
 	switch (_run_kinds()[p_index]) {
 		case RUN_EMULATOR:
-			return TTR("Exports a debug build and opens it with the emulator set in Editor Settings (Export > 3DS > Emulator).");
+			return TTR("Exports a debug build and opens it with the emulator set in Editor Settings (Export > 3DS > Emulator), or one found in the PATH.");
 		case RUN_FBI:
 			return TTR("Exports a .cia and installs it on the console at the address set in Editor Settings (Export > 3DS > Console Address). Open FBI > Remote Install > Receive URLs over the network on the console first.");
 		default:
@@ -873,7 +897,7 @@ static void _fbi_serve_thread(void *p_data) {
 Error EditorExportPlatform3DS::run(const Ref<EditorExportPreset> &p_preset, int p_option, BitField<EditorExportPlatform::DebugFlags> p_debug_flags) {
 	const int kind = _run_kinds()[p_option];
 	if (kind == RUN_EMULATOR) {
-		const String emulator = EDITOR_GET("export/3ds/emulator");
+		const String emulator = _find_emulator();
 		const String emu_path = EditorPaths::get_singleton()->get_temp_dir().path_join("godot_run.3dsx");
 		Error emu_err = export_project(p_preset, true, emu_path, p_debug_flags);
 		if (emu_err != OK) {
