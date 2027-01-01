@@ -778,6 +778,8 @@ public:
 	static EditorFolding &get_editor_folding() { return singleton->editor_folding; }
 
 	static EditorTitleBar *get_title_bar() { return singleton->title_bar; }
+	// Top-right group (renderer selector, update indicator): extra buttons go here so they never sit under the window buttons.
+	static HBoxContainer *get_right_menu() { return singleton->right_menu_hb; }
 	static VSplitContainer *get_top_split() { return singleton->top_split; }
 	static DockSplitContainer *get_center_split() { return singleton->center_split; }
 	static EditorBottomPanel *get_bottom_panel() { return singleton->bottom_panel; }
