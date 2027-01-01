@@ -64,7 +64,9 @@ void GitHubSyncEditorPlugin::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_ENTER_TREE: {
 			EditorNode::get_bottom_panel()->add_item(TTR("GitHub"), dock);
-			add_control_to_container(CONTAINER_TOOLBAR, toolbar_button);
+			// Next to the renderer selector, not after the spacer that keeps clear of the window buttons.
+			EditorNode::get_right_menu()->add_child(toolbar_button);
+			EditorNode::get_right_menu()->move_child(toolbar_button, 0);
 			// Let the editor finish starting up before touching the network and the filesystem.
 			callable_mp(sync, &GitHubSync::start).call_deferred();
 		} break;
@@ -73,7 +75,9 @@ void GitHubSyncEditorPlugin::_notification(int p_what) {
 			sync->shutdown();
 			// The bottom panel and the toolbar only detach what they were given; we own both controls.
 			EditorNode::get_bottom_panel()->remove_item(dock);
-			remove_control_from_container(CONTAINER_TOOLBAR, toolbar_button);
+			if (toolbar_button->get_parent()) {
+				toolbar_button->get_parent()->remove_child(toolbar_button);
+			}
 			memdelete(dock);
 			memdelete(toolbar_button);
 			dock = nullptr;
