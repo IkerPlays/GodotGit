@@ -1333,6 +1333,9 @@
 			- [b]Check Newest Patch[/b] will check for the latest available stable version, but only within the same minor version. E.g. if your version is [code]4.3.stable[/code], you will be notified about [code]4.3.1.stable[/code], but not [code]4.4.stable[/code].
 			All update modes will ignore builds with different major versions (e.g. Godot 4 -&gt; Godot 5).
 		</member>
+		<member name="network/connection/download_templates" type="bool" setter="" getter="">
+			If [code]true[/code] (default), after the built-in self-updater installs a new GodotGit version it also downloads the export templates: the official templates for this Godot version if they are missing (over 1 GB, only once per version) and the Nintendo 3DS templates published with the release.
+		</member>
 		<member name="network/connection/network_mode" type="int" setter="" getter="">
 			Determines whether online features, such as the Asset Store or update checks, are enabled in the editor. If this is a privacy concern, disabling these online features prevents the editor from making HTTP requests to the Godot website or third-party platforms hosting assets from the Asset Store.
 			Editor plugins and tool scripts are recommended to follow this setting. However, Godot can't prevent them from violating this rule.

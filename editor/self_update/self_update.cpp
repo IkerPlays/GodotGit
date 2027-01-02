@@ -37,6 +37,7 @@
 #include "core/io/zip_io.h"
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
+#include "core/version.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/main/http_request.h"
@@ -50,6 +51,7 @@ SelfUpdater *SelfUpdater::singleton = nullptr;
 
 static const char *DEFAULT_REPOSITORY = "IkerPlays/GodotGit";
 static const char *SUMS_ASSET_NAME = "SHA256SUMS.txt";
+static const char *TEMPLATES_ASSET_NAME = "GodotGit-3ds-templates.tpz";
 static const double CHECK_DELAY_SECONDS = 5.0;
 static const double CHECK_INTERVAL_SECONDS = 6.0 * 3600.0;
 
@@ -449,8 +451,167 @@ void SelfUpdater::_install(const String &p_file) {
 		_fail(error);
 		return;
 	}
-	_set_state(STATE_INSTALLED, vformat(TTR("Updated to GodotGit build %d. Restart the editor to use it."), release.build));
+	// The editor itself is in place; now the export templates (best effort), then tell the user.
+	_templates_begin();
+	return;
 #endif
+	emit_signal("installed", release.build);
+}
+
+// ----------------------------------------------------------------- Export templates
+
+String SelfUpdater::_templates_dir() {
+	return EditorPaths::get_singleton()->get_export_templates_dir().path_join(GODOT_VERSION_FULL_CONFIG);
+}
+
+static Error _move_tree(const String &p_src, const String &p_dst) {
+	DirAccess::make_dir_recursive_absolute(p_dst);
+	Ref<DirAccess> dir = DirAccess::open(p_src);
+	if (dir.is_null()) {
+		return ERR_CANT_OPEN;
+	}
+	Vector<String> files;
+	Vector<String> dirs;
+	dir->list_dir_begin();
+	String name = dir->get_next();
+	while (!name.is_empty()) {
+		if (name != "." && name != "..") {
+			(dir->current_is_dir() ? dirs : files).push_back(name);
+		}
+		name = dir->get_next();
+	}
+	dir->list_dir_end();
+	for (const String &f : files) {
+		const String target = p_dst.path_join(f);
+		if (FileAccess::exists(target)) {
+			DirAccess::remove_absolute(target);
+		}
+		if (DirAccess::rename_absolute(p_src.path_join(f), target) != OK) {
+			const Error err = DirAccess::copy_absolute(p_src.path_join(f), target);
+			if (err != OK) {
+				return err;
+			}
+		}
+	}
+	for (const String &d : dirs) {
+		const Error err = _move_tree(p_src.path_join(d), p_dst.path_join(d));
+		if (err != OK) {
+			return err;
+		}
+	}
+	return OK;
+}
+
+void SelfUpdater::_templates_begin() {
+	templates_note = String();
+	templates_step = TPL_NONE;
+	if (!(bool)EDITOR_GET("network/connection/download_templates") || !EditorPaths::get_singleton()) {
+		_templates_finish();
+		return;
+	}
+	_templates_next();
+}
+
+void SelfUpdater::_templates_next() {
+	while (templates_step < TPL_DONE) {
+		templates_step = TemplatesStep(templates_step + 1);
+		const String work = _download_dir();
+		DirAccess::make_dir_recursive_absolute(work);
+		if (templates_step == TPL_OFFICIAL) {
+			// Official templates exist for stable builds only; android_source.zip is in every complete set.
+			const bool missing = !FileAccess::exists(_templates_dir().path_join("android_source.zip"));
+			if (!missing || String(GODOT_VERSION_STATUS) != "stable") {
+				continue;
+			}
+			const String url = vformat("https://github.com/godotengine/godot-builds/releases/download/%s-stable/Godot_v%s-stable_export_templates.tpz", GODOT_VERSION_NUMBER, GODOT_VERSION_NUMBER);
+			if (_templates_download(url, work.path_join("official_templates.tpz"), TTR("official export templates"))) {
+				return;
+			}
+		} else if (templates_step == TPL_RELEASE) {
+			if (release.templates_url.is_empty() || find_sha256(sums_text, TEMPLATES_ASSET_NAME).is_empty()) {
+				continue;
+			}
+			if (_templates_download(release.templates_url, work.path_join(TEMPLATES_ASSET_NAME), TTR("Nintendo 3DS templates"))) {
+				return;
+			}
+		}
+	}
+	_templates_finish();
+}
+
+bool SelfUpdater::_templates_download(const String &p_url, const String &p_file, const String &p_label) {
+	templates_file = p_file;
+	templates_label = p_label;
+	if (FileAccess::exists(p_file)) {
+		DirAccess::remove_absolute(p_file);
+	}
+	progress = 0.0;
+	_configure_http(http_download);
+	http_download->set_download_file(p_file);
+	Vector<String> headers;
+	headers.push_back("User-Agent: GodotGit-Updater");
+	headers.push_back("Accept: application/octet-stream");
+	if (http_download->request(p_url, headers) != OK) {
+		templates_note += vformat(TTR(" Could not download the %s."), p_label);
+		return false;
+	}
+	_set_state(STATE_DOWNLOADING, vformat(TTR("Downloading the %s..."), p_label));
+	progress_timer->start();
+	return true;
+}
+
+void SelfUpdater::_templates_downloaded(int p_result, int p_code) {
+	bool ok = p_result == HTTPRequest::RESULT_SUCCESS && p_code == 200 && FileAccess::exists(templates_file);
+	if (ok && templates_step == TPL_RELEASE) {
+		ok = FileAccess::get_sha256(templates_file).to_lower() == find_sha256(sums_text, TEMPLATES_ASSET_NAME);
+	}
+	if (!ok) {
+		DirAccess::remove_absolute(templates_file);
+		templates_note += vformat(TTR(" The %s could not be downloaded or failed the integrity check."), templates_label);
+		_templates_next();
+		return;
+	}
+	_set_state(STATE_INSTALLING, vformat(TTR("Installing the %s..."), templates_label));
+	extract_source = templates_file;
+	extract_done.clear();
+	extract_running.set();
+	extract_thread.start(_extract_templates_thread, this);
+	progress_timer->start();
+}
+
+void SelfUpdater::_extract_templates_thread(void *p_self) {
+	SelfUpdater *self = static_cast<SelfUpdater *>(p_self);
+	const String tmp = self->extract_source.get_base_dir().path_join("templates_extract");
+	_remove_recursive(tmp);
+	Vector<String> files;
+	self->extract_error = String();
+	Error err = extract_zip(self->extract_source, tmp, files, self->extract_error);
+	if (err == OK) {
+		err = _move_tree(tmp.path_join("templates"), _templates_dir());
+		if (err != OK) {
+			self->extract_error = TTR("Could not write the export templates folder.");
+		}
+	}
+	_remove_recursive(tmp);
+	self->extract_ok = err == OK;
+	self->extract_done.set();
+}
+
+void SelfUpdater::_templates_extract_finished() {
+	extract_thread.wait_to_finish();
+	extract_running.clear();
+	DirAccess::remove_absolute(templates_file);
+	if (!extract_ok) {
+		templates_note += vformat(TTR(" The %s could not be installed: %s"), templates_label, extract_error);
+	}
+	_templates_next();
+}
+
+void SelfUpdater::_templates_finish() {
+	progress_timer->stop();
+	templates_step = TPL_NONE;
+	progress = 1.0;
+	_set_state(STATE_INSTALLED, vformat(TTR("Updated to GodotGit build %d. Restart the editor to use it."), release.build) + templates_note);
 	emit_signal("installed", release.build);
 }
 
@@ -500,6 +661,9 @@ SelfUpdater::SelfUpdater() {
 }
 
 SelfUpdater::~SelfUpdater() {
+	if (extract_thread.is_started()) {
+		extract_thread.wait_to_finish();
+	}
 	if (singleton == this) {
 		singleton = nullptr;
 	}
@@ -604,6 +768,9 @@ SelfUpdater::Release SelfUpdater::_parse_release(const Dictionary &p_release) co
 			found.asset_size = a.get("size", 0);
 		} else if (name == SUMS_ASSET_NAME) {
 			found.sums_url = a.get("browser_download_url", "");
+		} else if (name == TEMPLATES_ASSET_NAME) {
+			found.templates_url = a.get("browser_download_url", "");
+			found.templates_size = a.get("size", 0);
 		}
 	}
 	return found;
@@ -714,6 +881,7 @@ void SelfUpdater::install_available(bool p_allow_older) {
 		return;
 	}
 	progress = 0.0;
+	templates_step = TPL_NONE;
 	_configure_http(http_sums);
 	_configure_http(http_download);
 	_set_state(STATE_DOWNLOADING, vformat(TTR("Downloading GodotGit build %d..."), release.build));
@@ -730,7 +898,8 @@ void SelfUpdater::_sums_completed(int p_result, int p_code, const PackedStringAr
 		_fail(vformat(TTR("Could not download the checksums (%d)."), p_code));
 		return;
 	}
-	expected_sha256 = find_sha256(String::utf8((const char *)p_body.ptr(), p_body.size()), release.asset_name);
+	sums_text = String::utf8((const char *)p_body.ptr(), p_body.size());
+	expected_sha256 = find_sha256(sums_text, release.asset_name);
 	if (expected_sha256.is_empty()) {
 		_fail(vformat(TTR("The release checksums do not list %s; refusing to install."), release.asset_name));
 		return;
@@ -754,6 +923,21 @@ void SelfUpdater::_sums_completed(int p_result, int p_code, const PackedStringAr
 }
 
 void SelfUpdater::_update_progress() {
+	if (extract_running.is_set()) {
+		if (extract_done.is_set()) {
+			progress_timer->stop();
+			_templates_extract_finished();
+		}
+		return;
+	}
+	if (templates_step == TPL_OFFICIAL || templates_step == TPL_RELEASE) {
+		const int64_t body = http_download->get_body_size();
+		if (body > 0) {
+			progress = CLAMP((double)http_download->get_downloaded_bytes() / (double)body, 0.0, 1.0);
+		}
+		_set_state(STATE_DOWNLOADING, vformat(TTR("Downloading the %s... %d%%"), templates_label, (int)(progress * 100)));
+		return;
+	}
 	const int64_t total = http_download->get_body_size() > 0 ? http_download->get_body_size() : release.asset_size;
 	if (total > 0) {
 		progress = CLAMP((double)http_download->get_downloaded_bytes() / (double)total, 0.0, 1.0);
@@ -763,6 +947,10 @@ void SelfUpdater::_update_progress() {
 
 void SelfUpdater::_download_completed(int p_result, int p_code, const PackedStringArray &p_headers, const PackedByteArray &p_body) {
 	progress_timer->stop();
+	if (templates_step == TPL_OFFICIAL || templates_step == TPL_RELEASE) {
+		_templates_downloaded(p_result, p_code);
+		return;
+	}
 	if (p_result != HTTPRequest::RESULT_SUCCESS || p_code != 200 || !FileAccess::exists(download_path)) {
 		DirAccess::remove_absolute(download_path);
 		_fail(vformat(TTR("The download failed (%d)."), p_code));
