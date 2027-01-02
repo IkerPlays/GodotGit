@@ -30,6 +30,8 @@
 
 #pragma once
 
+#include "core/os/thread.h"
+#include "core/templates/safe_refcount.h"
 #include "core/templates/vector.h"
 #include "scene/main/node.h"
 
@@ -75,6 +77,9 @@ public:
 		String asset_url;
 		int64_t asset_size = 0;
 		String sums_url;
+		// The export templates published with the release (Nintendo 3DS + its CIA tools).
+		String templates_url;
+		int64_t templates_size = 0;
 	};
 
 private:
@@ -100,6 +105,35 @@ private:
 	// the renamed path (/proc/self/exe on Linux), which must never be used to find or relaunch the program.
 	String exe_path;
 	String installed_exe;
+
+	// After a new editor is installed, the export templates are downloaded too (see network/connection/download_templates):
+	// first the official ones for this Godot version if they are missing, then the ones published with the release.
+	enum TemplatesStep {
+		TPL_NONE,
+		TPL_OFFICIAL,
+		TPL_RELEASE,
+		TPL_DONE,
+	};
+	TemplatesStep templates_step = TPL_NONE;
+	String templates_file;
+	String templates_label;
+	String templates_note;
+	String sums_text;
+	Thread extract_thread;
+	SafeFlag extract_running;
+	SafeFlag extract_done;
+	bool extract_ok = false;
+	String extract_error;
+	String extract_source;
+
+	void _templates_begin();
+	void _templates_next();
+	void _templates_finish();
+	bool _templates_download(const String &p_url, const String &p_file, const String &p_label);
+	void _templates_downloaded(int p_result, int p_code);
+	void _templates_extract_finished();
+	static void _extract_templates_thread(void *p_self);
+	static String _templates_dir();
 
 	void _set_state(State p_state, const String &p_message);
 	void _configure_http(HTTPRequest *p_http);

@@ -525,6 +525,7 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 		const String update_hint = "Disabled,Notify only,Install automatically";
 		EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, "network/connection/check_for_updates", EngineUpdateLabel::UpdateMode::AUTO_INSTALL, update_hint);
 		EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, "network/connection/update_channel", 0, "Stable,Include pre-releases");
+		EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, "network/connection/download_templates", true, "");
 	}
 	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_NONE, "network/github/commit_prefix", "[Godot]", "")
 
